@@ -28,10 +28,12 @@ public final class ScipShardPaths {
    */
   public static Optional<Path> shardPath(
       Path targetRoot, Path sourceRoot, Path absoluteSourcePath) {
-    if (!absoluteSourcePath.startsWith(sourceRoot)) {
+    Path normalizedRoot = sourceRoot.normalize();
+    Path normalizedSource = absoluteSourcePath.normalize();
+    if (!normalizedSource.startsWith(normalizedRoot)) {
       return Optional.empty();
     }
-    Path relative = sourceRoot.relativize(absoluteSourcePath);
+    Path relative = normalizedRoot.relativize(normalizedSource);
     return Optional.of(shardPathForRelativeSource(targetRoot, relative));
   }
 
@@ -54,10 +56,12 @@ public final class ScipShardPaths {
    * file's absolute path. Both cases are joined with {@code '/'} regardless of platform.
    */
   public static String relativePath(Path sourceRoot, Path absoluteSourcePath) {
+    Path normalizedRoot = sourceRoot.normalize();
+    Path normalizedSource = absoluteSourcePath.normalize();
     Path uriPath =
-        absoluteSourcePath.startsWith(sourceRoot)
-            ? sourceRoot.relativize(absoluteSourcePath)
-            : absoluteSourcePath;
+        normalizedSource.startsWith(normalizedRoot)
+            ? normalizedRoot.relativize(normalizedSource)
+            : normalizedSource;
     StringBuilder out = new StringBuilder();
     Iterator<Path> it = uriPath.iterator();
     if (it.hasNext()) out.append(it.next().getFileName().toString());

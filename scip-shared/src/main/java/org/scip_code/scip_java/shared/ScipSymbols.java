@@ -9,8 +9,8 @@ package org.scip_code.scip_java.shared;
  */
 public final class ScipSymbols {
 
-  public static String NONE = "";
-  public static String ROOT_PACKAGE = "_root_/";
+  public static final String NONE = "";
+  public static final String ROOT_PACKAGE = "_root_/";
 
   /** Creates a new global SCIP symbol. */
   public static String global(String owner, Descriptor desc) {
@@ -28,15 +28,15 @@ public final class ScipSymbols {
   }
 
   public static boolean isLocal(String symbol) {
-    return symbol.startsWith("local ");
+    return symbol != null && symbol.startsWith("local ");
   }
 
   public static boolean isGlobal(String symbol) {
-    return !isLocal(symbol);
+    return symbol != null && !symbol.isEmpty() && !isLocal(symbol);
   }
 
   public static boolean isMethodOrField(String symbol) {
-    return symbol.endsWith("#");
+    return symbol != null && symbol.endsWith(".");
   }
 
   /**
@@ -52,7 +52,7 @@ public final class ScipSymbols {
    */
   public record Descriptor(Kind kind, String name, String disambiguator) {
 
-    public static Descriptor NONE = new Descriptor(Kind.None, "", "");
+    public static final Descriptor NONE = new Descriptor(Kind.None, "", "");
 
     public enum Kind {
       None,
@@ -103,7 +103,7 @@ public final class ScipSymbols {
         isPartsOk = Character.isJavaIdentifierPart(name.charAt(i));
       }
       if (isStartOk && isPartsOk) return name;
-      else return "`" + name + "`";
+      else return "`" + name.replace("`", "``") + "`";
     }
   }
 }

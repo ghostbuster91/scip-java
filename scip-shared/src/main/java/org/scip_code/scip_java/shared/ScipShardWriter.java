@@ -19,7 +19,8 @@ public final class ScipShardWriter {
    */
   public static void writeShard(Path output, Document document) throws IOException {
     byte[] bytes = Index.newBuilder().addDocuments(document).build().toByteArray();
-    Files.createDirectories(output.getParent());
+    Path parent = output.getParent();
+    if (parent != null) Files.createDirectories(parent);
     Files.write(output, bytes);
   }
 
@@ -34,7 +35,8 @@ public final class ScipShardWriter {
   public static void writeExternalSymbols(Path output, List<SymbolInformation> symbols)
       throws IOException {
     byte[] bytes = Index.newBuilder().addAllExternalSymbols(symbols).build().toByteArray();
-    Files.createDirectories(output.getParent());
+    Path parent = output.getParent();
+    if (parent != null) Files.createDirectories(parent);
     Files.write(output, bytes);
   }
 }

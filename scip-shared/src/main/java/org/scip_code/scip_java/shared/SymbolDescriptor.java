@@ -6,7 +6,8 @@ import org.scip_code.scip_java.shared.ScipSymbols.Descriptor.Kind;
 
 public record SymbolDescriptor(ScipSymbols.Descriptor descriptor, String owner) {
 
-  public static SymbolDescriptor NONE = new SymbolDescriptor(Descriptor.NONE, ScipSymbols.NONE);
+  public static final SymbolDescriptor NONE =
+      new SymbolDescriptor(Descriptor.NONE, ScipSymbols.NONE);
 
   public static SymbolDescriptor parseFromSymbol(String symbol) {
     return new Parser(symbol).entryPoint();
@@ -106,9 +107,18 @@ public record SymbolDescriptor(ScipSymbols.Descriptor descriptor, String owner) 
     public String parseValue() {
       if (currChar == '`') {
         int end = i;
-        while (readChar() != '`') {}
+        while (true) {
+          if (readChar() == '`') {
+            if (i > 0 && symbol.charAt(i - 1) == '`') {
+              // Doubled backtick inside a quoted identifier represents a literal backtick.
+              readChar();
+            } else {
+              break;
+            }
+          }
+        }
         readChar();
-        return symbol.substring(i + 2, end);
+        return symbol.substring(i + 2, end).replace("``", "`");
       } else {
         int end = i + 1;
         if (!Character.isJavaIdentifierPart(currChar)) throw fail();
