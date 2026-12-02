@@ -42,6 +42,7 @@
 //                            relationship scip-java maven jdk 17 java/lang/Object#equals(). implementation reference
 //                            ^^^^^^ reference scip-java maven jdk 17 java/lang/Object#
 //                                   ^^^^^ definition local 3
+//                                         kind Parameter
 //                                         display_name other
 //                                         signature_documentation
 //                                         > Object other

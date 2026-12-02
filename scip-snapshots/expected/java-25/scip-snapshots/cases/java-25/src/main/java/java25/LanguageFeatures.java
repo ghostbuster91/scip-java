@@ -30,6 +30,7 @@
 //                                                > Java 22 unnamed variables and unnamed record patterns.
 //                                                ^^^^^^ reference scip-java maven jdk 25 java/lang/Object#
 //                                                       ^^^^^ definition local 0
+//                                                             kind Parameter
 //                                                             display_name input
 //                                                             signature_documentation
 //                                                             > Object input
@@ -63,6 +64,7 @@
 //        ^^^^^ reference local 0
 //                         ^^^^^ reference scip-java maven . . java25/LanguageFeatures#Range#
 //                                   ^^^^^ definition scip-java maven . . java25/LanguageFeatures#unnamedVariablesAndPatterns().start.
+//                                         kind Variable
 //                                         display_name start
 //                                         signature_documentation
 //                                         > int start
@@ -89,6 +91,7 @@
 //                                         documentation
 //                                         > Java 24/25 primitive patterns in switch.
 //                                             ^^^^^ definition local 2
+//                                                   kind Parameter
 //                                                   display_name value
 //                                                   signature_documentation
 //                                                   > int value
@@ -99,6 +102,7 @@
 //           ⌄ enclosing_range_start scip-java maven . . java25/LanguageFeatures#primitivePatterns().i.
         case int i when i > 0 -> "positive int";
 //               ^ definition scip-java maven . . java25/LanguageFeatures#primitivePatterns().i.
+//                 kind Variable
 //                 display_name i
 //                 signature_documentation
 //                 > int i
@@ -131,6 +135,7 @@
 //                 > public Child(String input)
 //                 ^^^^^^ reference scip-java maven jdk 25 java/lang/String#
 //                        ^^^^^ definition local 3
+//                              kind Parameter
 //                              display_name input
 //                              signature_documentation
 //                              > String input
@@ -190,6 +195,7 @@
 //                     > protected Parent(String value)
 //                     ^^^^^^ reference scip-java maven jdk 25 java/lang/String#
 //                            ^^^^^ definition local 5
+//                                  kind Parameter
 //                                  display_name value
 //                                  signature_documentation
 //                                  > String value
@@ -220,6 +226,7 @@
 //                                 ⌄ enclosing_range_start scip-java maven . . java25/LanguageFeatures#Range#end.
     public record Range(int start, int end) {}
 //                ^^^^^ definition scip-java maven . . java25/LanguageFeatures#Range#
+//                      kind Class
 //                      display_name Range
 //                      signature_documentation
 //                      > public static final Range
@@ -230,6 +237,7 @@
 //                      signature_documentation
 //                      > public Range(int start, int end)
 //                          ^^^^^ definition local 6
+//                                kind Parameter
 //                                display_name start
 //                                signature_documentation
 //                                > int start
@@ -239,6 +247,7 @@
 //                                signature_documentation
 //                                > private final int start
 //                                     ^^^ definition local 7
+//                                         kind Parameter
 //                                         display_name end
 //                                         signature_documentation
 //                                         > int end

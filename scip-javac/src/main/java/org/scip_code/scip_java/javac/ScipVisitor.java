@@ -203,11 +203,7 @@ final class ScipVisitor extends TreePathScanner<Void, Void> {
     boolean isSuper = !isThis && nodeName.toString().equals("super");
     // exclude `this.` references but include `this(` and `super(` references
     if (!(((sym.getKind() == ElementKind.CONSTRUCTOR) == isThis) || isSuper)) return;
-    TreePath parentPath = treePath.getParentPath();
-    Element parentSym = trees.getElement(parentPath);
-    if (parentSym == null || parentSym.getKind() != null) {
-      emitReference(sym, node, sym.getSimpleName(), CompilerRange.FROM_START_TO_END);
-    }
+    emitReference(sym, node, sym.getSimpleName(), CompilerRange.FROM_START_TO_END);
   }
 
   private void resolveMemberReferenceTree(MemberReferenceTree node, TreePath treePath) {
@@ -351,7 +347,8 @@ final class ScipVisitor extends TreePathScanner<Void, Void> {
     boolean isDefault = mods.contains(Modifier.DEFAULT);
     return switch (sym.getKind()) {
       case ENUM -> SymbolInformation.Kind.Enum;
-      case CLASS -> SymbolInformation.Kind.Class;
+      case ENUM_CONSTANT -> SymbolInformation.Kind.EnumMember;
+      case CLASS, RECORD -> SymbolInformation.Kind.Class;
       case INTERFACE, ANNOTATION_TYPE -> SymbolInformation.Kind.Interface;
       case CONSTRUCTOR -> SymbolInformation.Kind.Constructor;
       case METHOD -> {
@@ -359,9 +356,12 @@ final class ScipVisitor extends TreePathScanner<Void, Void> {
         if (isAbstract && !isDefault) yield SymbolInformation.Kind.AbstractMethod;
         yield SymbolInformation.Kind.Method;
       }
-      case FIELD -> isStatic ? SymbolInformation.Kind.StaticField : SymbolInformation.Kind.Field;
-      case LOCAL_VARIABLE -> SymbolInformation.Kind.Variable;
+      case FIELD, RECORD_COMPONENT ->
+          isStatic ? SymbolInformation.Kind.StaticField : SymbolInformation.Kind.Field;
+      case PARAMETER, EXCEPTION_PARAMETER -> SymbolInformation.Kind.Parameter;
+      case LOCAL_VARIABLE, RESOURCE_VARIABLE, BINDING_VARIABLE -> SymbolInformation.Kind.Variable;
       case TYPE_PARAMETER -> SymbolInformation.Kind.TypeParameter;
+      case PACKAGE -> SymbolInformation.Kind.Package;
       default -> SymbolInformation.Kind.UnspecifiedKind;
     };
   }
@@ -387,14 +387,14 @@ final class ScipVisitor extends TreePathScanner<Void, Void> {
       } else if (kind.isFromPoint()) {
         if (start != Diagnostic.NOPOS) {
           int testEnd = start + name.length();
-          if (source.length() > testEnd && source.substring(start, testEnd).equals(name))
+          if (source.length() >= testEnd && source.substring(start, testEnd).equals(name))
             end = testEnd;
         }
       } else if (kind.isFromEndPoint()) {
         if (end != Diagnostic.NOPOS) {
           int testStart = end - name.length();
           if (testStart >= 0
-              && source.length() > end
+              && source.length() >= end
               && source.substring(testStart, end).equals(name)) start = testStart;
         }
       }
@@ -425,20 +425,24 @@ final class ScipVisitor extends TreePathScanner<Void, Void> {
   private ScipRange lineMapRange(int start, int end) {
     if (start == Diagnostic.NOPOS || end == Diagnostic.NOPOS || end <= start) return null;
     LineMap lineMap = compUnitTree.getLineMap();
-    int startLine = (int) lineMap.getLineNumber(start) - 1;
-    int startChar = (int) lineMap.getColumnNumber(start) - 1;
-    int endLine = (int) lineMap.getLineNumber(end) - 1;
-    int endChar = (int) lineMap.getColumnNumber(end) - 1;
+    long startLineNum = lineMap.getLineNumber(start);
+    long endLineNum = lineMap.getLineNumber(end);
+    int startLine = (int) startLineNum - 1;
+    int endLine = (int) endLineNum - 1;
 
-    // javac reports tab columns as if every tab were 8 spaces; correct that when
-    // the line is actually tab-indented.
-    int linePos = (int) lineMap.getPosition(lineMap.getLineNumber(start), 0);
-    if (linePos >= 0 && linePos < source.length() && source.charAt(linePos) == '\t') {
-      int count = 1;
-      while (++linePos < source.length() && source.charAt(linePos) == '\t') count++;
-      startChar -= count * 7;
-      endChar -= count * 7;
-    }
+    // Derive character offsets directly from each line's start position (1-based column 1)
+    // rather than `getColumnNumber`, which expands tabs to 8-space tab stops and breaks on
+    // tab-indented lines or multi-line ranges with differing indentation.
+    long startLineOffset = lineMap.getPosition(startLineNum, 1);
+    long endLineOffset = lineMap.getPosition(endLineNum, 1);
+    int startChar =
+        startLineOffset != Diagnostic.NOPOS
+            ? start - (int) startLineOffset
+            : (int) lineMap.getColumnNumber(start) - 1;
+    int endChar =
+        endLineOffset != Diagnostic.NOPOS
+            ? end - (int) endLineOffset
+            : (int) lineMap.getColumnNumber(end) - 1;
 
     if (startLine == endLine) return ScipRange.singleLine(startLine, startChar, endChar);
     return ScipRange.range(startLine, startChar, endLine, endChar);

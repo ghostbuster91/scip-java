@@ -24,6 +24,7 @@
 //  ⌄ enclosing_range_start scip-java maven . . minimized/Enums#A.
     A("A", 420),
 //  ^ definition scip-java maven . . minimized/Enums#A.
+//    kind EnumMember
 //    display_name A("A", 420)
 //    signature_documentation
 //    > Enums.A("A", 420) /* ordinal 0 */
@@ -32,6 +33,7 @@
 //  ⌄ enclosing_range_start scip-java maven . . minimized/Enums#B.
     B("B", 1),
 //  ^ definition scip-java maven . . minimized/Enums#B.
+//    kind EnumMember
 //    display_name B("B", 1)
 //    signature_documentation
 //    > Enums.B("B", 1) /* ordinal 1 */
@@ -40,6 +42,7 @@
 //  ⌄ enclosing_range_start scip-java maven . . minimized/Enums#C.
     C("C", 5);
 //  ^ definition scip-java maven . . minimized/Enums#C.
+//    kind EnumMember
 //    display_name C("C", 5)
 //    signature_documentation
 //    > Enums.C("C", 5) /* ordinal 2 */
@@ -66,10 +69,12 @@
 //        > private Enums(String value, int a)
 //        ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //               ^^^^^ definition local 0
+//                     kind Parameter
 //                     display_name value
 //                     signature_documentation
 //                     > String value
 //                          ^ definition local 1
+//                            kind Parameter
 //                            display_name a
 //                            signature_documentation
 //                            > int a
@@ -103,6 +108,7 @@
 //                               ^^^^^^ reference scip-java maven . . minimized/Enums#values().
 //                                         ^^^ reference scip-java maven jdk 17 java/util/stream/Stream#map().
 //                                             ^ definition local 3
+//                                               kind Parameter
 //                                               display_name e
 //                                               signature_documentation
 //                                               > Enums e

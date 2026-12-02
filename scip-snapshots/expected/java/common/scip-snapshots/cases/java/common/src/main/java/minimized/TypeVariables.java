@@ -121,6 +121,7 @@
 //                                           > public static <T extends C & I> void app(T t)
 //                                           ^ reference scip-java maven . . minimized/TypeVariables#app().[T]
 //                                             ^ definition local 0
+//                                               kind Parameter
 //                                               display_name t
 //                                               signature_documentation
 //                                               > T t

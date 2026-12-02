@@ -63,6 +63,7 @@
 //                                                                 ^^^^ reference scip-java maven jdk 17 java/util/List#
 //                                                                      ^ reference scip-java maven . . minimized/ParameterizedTypes#iteratorable().[T]
 //                                                                         ^^^^ definition local 0
+//                                                                              kind Parameter
 //                                                                              display_name list
 //                                                                              signature_documentation
 //                                                                              > List<T> list
@@ -82,11 +83,13 @@
 //                    > public String app(A a, B b)
 //                    ^ reference scip-java maven . . minimized/ParameterizedTypes#[A]
 //                      ^ definition local 1
+//                        kind Parameter
 //                        display_name a
 //                        signature_documentation
 //                        > A a
 //                         ^ reference scip-java maven . . minimized/ParameterizedTypes#[B]
 //                           ^ definition local 2
+//                             kind Parameter
 //                             display_name b
 //                             signature_documentation
 //                             > B b

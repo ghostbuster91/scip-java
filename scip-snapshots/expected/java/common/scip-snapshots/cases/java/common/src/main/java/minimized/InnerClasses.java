@@ -53,6 +53,7 @@
 //                      signature_documentation
 //                      > public InnerClasses(int exampleField)
 //                          ^^^^^^^^^^^^ definition local 0
+//                                       kind Parameter
 //                                       display_name exampleField
 //                                       signature_documentation
 //                                       > int exampleField
@@ -82,6 +83,7 @@
 //    ⌄ enclosing_range_start scip-java maven . . minimized/InnerClasses#InnerEnum#A.
       A,
 //    ^ definition scip-java maven . . minimized/InnerClasses#InnerEnum#A.
+//      kind EnumMember
 //      display_name A
 //      signature_documentation
 //      > InnerEnum.A /* ordinal 0 */
@@ -90,6 +92,7 @@
 //    ⌄ enclosing_range_start scip-java maven . . minimized/InnerClasses#InnerEnum#B.
       B,
 //    ^ definition scip-java maven . . minimized/InnerClasses#InnerEnum#B.
+//      kind EnumMember
 //      display_name B
 //      signature_documentation
 //      > InnerEnum.B /* ordinal 1 */
@@ -98,6 +101,7 @@
 //    ⌄ enclosing_range_start scip-java maven . . minimized/InnerClasses#InnerEnum#C.
       C
 //    ^ definition scip-java maven . . minimized/InnerClasses#InnerEnum#C.
+//      kind EnumMember
 //      display_name C
 //      signature_documentation
 //      > InnerEnum.C /* ordinal 2 */
@@ -137,6 +141,7 @@
 //            relationship scip-java maven . . minimized/InnerClasses#InnerClass#apply(). implementation reference
 //            ^ reference scip-java maven . . minimized/InnerClasses#InnerInterface#[A]
 //              ^ definition local 1
+//                kind Parameter
 //                display_name a
 //                signature_documentation
 //                > A a
@@ -228,6 +233,7 @@
 //                      signature_documentation
 //                      > public InnerClass(int field)
 //                          ^^^^^ definition local 2
+//                                kind Parameter
 //                                display_name field
 //                                signature_documentation
 //                                > int field
@@ -269,6 +275,7 @@
 //                         relationship scip-java maven . . minimized/InnerClasses#InnerInterface#apply(). implementation reference
 //                         ^^^^^^^ reference scip-java maven jdk 17 java/lang/Integer#
 //                                 ^^^^^^^ definition local 3
+//                                         kind Parameter
 //                                         display_name integer
 //                                         signature_documentation
 //                                         > Integer integer
@@ -307,11 +314,13 @@
 //                                                           ^ reference scip-java maven . . minimized/InnerClasses#runInnerInterface().[A]
 //                                                              ^ reference scip-java maven . . minimized/InnerClasses#runInnerInterface().[B]
 //                                                                 ^^ definition local 4
+//                                                                    kind Parameter
 //                                                                    display_name fn
 //                                                                    signature_documentation
 //                                                                    > InnerInterface<A, B> fn
 //                                                                     ^ reference scip-java maven . . minimized/InnerClasses#runInnerInterface().[A]
 //                                                                       ^ definition local 5
+//                                                                         kind Parameter
 //                                                                         display_name a
 //                                                                         signature_documentation
 //                                                                         > A a
@@ -336,6 +345,7 @@
 //                              > public static void testEnum(InnerEnum magicEnum)
 //                              ^^^^^^^^^ reference scip-java maven . . minimized/InnerClasses#InnerEnum#
 //                                        ^^^^^^^^^ definition local 6
+//                                                  kind Parameter
 //                                                  display_name magicEnum
 //                                                  signature_documentation
 //                                                  > InnerEnum magicEnum
@@ -426,6 +436,7 @@
 //                              relationship scip-java maven . . minimized/InnerClasses#InnerInterface#apply(). implementation reference
 //                              ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //                                     ^ definition local 10
+//                                       kind Parameter
 //                                       display_name s
 //                                       signature_documentation
 //                                       > String s

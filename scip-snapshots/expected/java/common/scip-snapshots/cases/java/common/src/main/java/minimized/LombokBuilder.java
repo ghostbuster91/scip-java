@@ -62,6 +62,7 @@
 //                         signature_documentation
 //                         > private String message
 //                 ^^^^^^^ definition local 0
+//                         kind Parameter
 //                         display_name message
 //                         signature_documentation
 //                         > final String message
@@ -82,6 +83,7 @@
 //                         documentation
 //                         > @return {@code this}.
 //                 ^^^^^^^ definition local 1
+//                         kind Parameter
 //                         display_name message
 //                         signature_documentation
 //                         > final String message

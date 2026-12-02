@@ -30,6 +30,7 @@
 //                        signature_documentation
 //                        > public static int app(int n)
 //                            ^ definition local 0
+//                              kind Parameter
 //                              display_name n
 //                              signature_documentation
 //                              > int n

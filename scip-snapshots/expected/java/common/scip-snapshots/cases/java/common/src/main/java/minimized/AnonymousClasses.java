@@ -30,6 +30,7 @@
 //                        signature_documentation
 //                        > public static int app(int n)
 //                            ^ definition local 0
+//                              kind Parameter
 //                              display_name n
 //                              signature_documentation
 //                              > int n
@@ -63,6 +64,7 @@
 //                               relationship scip-java maven jdk 17 java/util/function/Function#apply(). implementation reference
 //                               ^^^^^^^ reference scip-java maven jdk 17 java/lang/Integer#
 //                                       ^^^^^^^ definition local 4
+//                                               kind Parameter
 //                                               display_name integer
 //                                               signature_documentation
 //                                               > Integer integer

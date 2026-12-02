@@ -26,6 +26,7 @@
 //                              signature_documentation
 //                              > public static String format(int value)
 //                                  ^^^^^ definition local 0
+//                                        kind Parameter
 //                                        display_name value
 //                                        signature_documentation
 //                                        > int value
@@ -48,11 +49,13 @@
 //                              signature_documentation
 //                              > public static String format(int value, String prefix)
 //                                  ^^^^^ definition local 1
+//                                        kind Parameter
 //                                        display_name value
 //                                        signature_documentation
 //                                        > int value
 //                                         ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //                                                ^^^^^^ definition local 2
+//                                                       kind Parameter
 //                                                       display_name prefix
 //                                                       signature_documentation
 //                                                       > String prefix
@@ -75,6 +78,7 @@
 //                      > public String label(String name)
 //                      ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //                             ^^^^ definition local 3
+//                                  kind Parameter
 //                                  display_name name
 //                                  signature_documentation
 //                                  > String name

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.ModuleElement;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.QualifiedNameable;
@@ -145,7 +146,10 @@ public final class GlobalSymbolsCache {
     // In practice, it's unusual to mix static and non-static methods so this shouldn't be a big
     // issue.
     methods.sort(
-        (a, b) -> Boolean.compare(a.getReceiverType() == null, b.getReceiverType() == null));
+        (a, b) ->
+            Boolean.compare(
+                a.getModifiers().contains(Modifier.STATIC),
+                b.getModifiers().contains(Modifier.STATIC)));
     int index = methods.indexOf(sym);
     if (index == 0) return "()";
     return String.format("(+%d)", index);

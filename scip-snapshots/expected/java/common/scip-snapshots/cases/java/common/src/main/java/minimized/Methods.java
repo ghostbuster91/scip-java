@@ -21,6 +21,7 @@
 //                       signature_documentation
 //                       > private int overload(int value)
 //                           ^^^^^ definition local 0
+//                                 kind Parameter
 //                                 display_name value
 //                                 signature_documentation
 //                                 > int value
@@ -41,6 +42,7 @@
 //                          > private String overload(String value)
 //                          ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //                                 ^^^^^ definition local 1
+//                                       kind Parameter
 //                                       display_name value
 //                                       signature_documentation
 //                                       > String value
@@ -59,6 +61,7 @@
 //                                    signature_documentation
 //                                    > private static int staticOverload(int value)
 //                                        ^^^^^ definition local 2
+//                                              kind Parameter
 //                                              display_name value
 //                                              signature_documentation
 //                                              > int value
@@ -79,6 +82,7 @@
 //                                       > private static String staticOverload(String value)
 //                                       ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //                                              ^^^^^ definition local 3
+//                                                    kind Parameter
 //                                                    display_name value
 //                                                    signature_documentation
 //                                                    > String value
@@ -99,11 +103,13 @@
 //                           signature_documentation
 //                           > public static String app(int n, String m) throws RuntimeException, IndexOutOfBoundsException
 //                               ^ definition local 4
+//                                 kind Parameter
 //                                 display_name n
 //                                 signature_documentation
 //                                 > int n
 //                                  ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //                                         ^ definition local 5
+//                                           kind Parameter
 //                                           display_name m
 //                                           signature_documentation
 //                                           > String m

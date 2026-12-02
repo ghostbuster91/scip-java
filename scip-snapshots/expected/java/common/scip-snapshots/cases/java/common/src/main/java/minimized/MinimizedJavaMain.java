@@ -27,6 +27,7 @@
 //                          > public static void main(String[] args)
 //                          ^^^^^^ reference scip-java maven jdk 17 java/lang/String#
 //                                   ^^^^ definition local 0
+//                                        kind Parameter
 //                                        display_name args
 //                                        signature_documentation
 //                                        > String[] args

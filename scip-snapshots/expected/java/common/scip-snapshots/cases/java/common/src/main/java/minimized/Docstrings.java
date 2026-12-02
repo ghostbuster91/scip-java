@@ -68,6 +68,7 @@
 //                                    >  @param n The parameter.
 //                                    >  @return The number + 42.
 //                                        ^ definition local 0
+//                                          kind Parameter
 //                                          display_name n
 //                                          signature_documentation
 //                                          > int n

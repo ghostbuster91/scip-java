@@ -25,6 +25,7 @@
 //  ⌄ enclosing_range_start scip-java maven . . minimized/EnumImplementsInterface#A.
     A,
 //  ^ definition scip-java maven . . minimized/EnumImplementsInterface#A.
+//    kind EnumMember
 //    display_name A
 //    signature_documentation
 //    > EnumImplementsInterface.A /* ordinal 0 */
@@ -33,6 +34,7 @@
 //  ⌄ enclosing_range_start scip-java maven . . minimized/EnumImplementsInterface#B.
     B
 //  ^ definition scip-java maven . . minimized/EnumImplementsInterface#B.
+//    kind EnumMember
 //    display_name B
 //    signature_documentation
 //    > EnumImplementsInterface.B /* ordinal 1 */

@@ -75,12 +75,14 @@
 //                                ^^^^^ reference scip-java maven jdk 17 java/lang/Class#
 //                                      ^ reference scip-java maven . . minimized/AnnotationsOnParameterizedTypes#adapter().[C]
 //                                         ^^^^^^^^ definition local 0
+//                                                  kind Parameter
 //                                                  display_name contract
 //                                                  signature_documentation
 //                                                  > Class<C> contract
 //                                                   ^^^^^ reference scip-java maven jdk 17 java/lang/Class#
 //                                                         ^ reference scip-java maven . . minimized/AnnotationsOnParameterizedTypes#adapter().[W]
 //                                                            ^^^^^^^^^^^^ definition local 1
+//                                                                         kind Parameter
 //                                                                         display_name wrappedClass
 //                                                                         signature_documentation
 //                                                                         > Class<W> wrappedClass
@@ -151,12 +153,14 @@
 //                                       ^^^^^ reference scip-java maven jdk 17 java/lang/Class#
 //                                             ^ reference scip-java maven . . minimized/AnnotationsOnParameterizedTypesImpl#adapter().[C]
 //                                                ^^^^^^^^ definition local 2
+//                                                         kind Parameter
 //                                                         display_name contract
 //                                                         signature_documentation
 //                                                         > Class<C> contract
 //                                                          ^^^^^ reference scip-java maven jdk 17 java/lang/Class#
 //                                                                ^ reference scip-java maven . . minimized/AnnotationsOnParameterizedTypesImpl#adapter().[W]
 //                                                                   ^^^^^^^^^^^^ definition local 3
+//                                                                                kind Parameter
 //                                                                                display_name wrappedClass
 //                                                                                signature_documentation
 //                                                                                > Class<W> wrappedClass
@@ -209,6 +213,7 @@
 //                                                            ^^^^^ reference scip-java maven jdk 17 java/lang/Class#
 //                                                                  ^ reference scip-java maven . . minimized/AnnotationsOnParameterizedTypesImpl#getConstructor().[T]
 //                                                                     ^^^^^^^^ definition local 5
+//                                                                              kind Parameter
 //                                                                              display_name contract
 //                                                                              signature_documentation
 //                                                                              > Class<T> contract
@@ -232,6 +237,7 @@
 //                                                                    ^^^^^^^^^^^^^^^ reference scip-java maven jdk 17 java/util/concurrent/ConcurrentMap#computeIfAbsent().
 //                                                                                    ^^^^^^^^ reference local 5
 //                                                                                              ^ definition local 7
+//                                                                                                kind Parameter
 //                                                                                                display_name c
 //                                                                                                signature_documentation
 //                                                                                                > Class<?> c
