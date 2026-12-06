@@ -6,7 +6,10 @@
 //                    display_name Greeting
 //                    signature_documentation
 //                    > extends scala.Product with scala.Serializable
+//                    relationship scip-java maven . . scala/Equals# implementation
+//                    relationship scip-java maven . . scala/Product# implementation
 //                    relationship scip-java maven . . snapshots/Greeting.apply(). reference
+//                    relationship scip-java maven jdk 17 java/io/Serializable# implementation
 //                    definition scip-java maven . . snapshots/Greeting#`<init>`().
 //                    kind Constructor
 //                    display_name <init>
@@ -63,6 +66,8 @@
 //                display_name Greeting
 //                signature_documentation
 //                > extends Mirror$.this.Product
+//                relationship scip-java maven . . scala/deriving/Mirror# implementation
+//                relationship scip-java maven . . scala/deriving/Mirror.Product# implementation
     val default: Greeting = Greeting("world", 1)
 //   definition scip-java maven . . snapshots/Greeting.`<init>`().
 //   kind Constructor

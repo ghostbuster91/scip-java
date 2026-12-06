@@ -6,7 +6,11 @@
 //           display_name Color
 //           signature_documentation
 //           > extends scala.reflect.Enum
+//           relationship scip-java maven . . scala/Equals# implementation
+//           relationship scip-java maven . . scala/Product# implementation
+//           relationship scip-java maven . . scala/reflect/Enum# implementation
 //           relationship scip-java maven . . snapshots/Color. reference
+//           relationship scip-java maven jdk 17 java/io/Serializable# implementation
     case Red, Green
 //   definition scip-java maven . . snapshots/Color#`<init>`().
 //   kind Constructor
@@ -44,13 +48,20 @@
 //              display_name Custom
 //              signature_documentation
 //              > extends snapshots.Color
+//              relationship scip-java maven . . scala/Equals# implementation
+//              relationship scip-java maven . . scala/Product# implementation
+//              relationship scip-java maven . . scala/reflect/Enum# implementation
+//              relationship scip-java maven . . snapshots/Color# implementation
 //              relationship scip-java maven . . snapshots/Color.Custom. reference
 //              relationship scip-java maven . . snapshots/Color.Custom.apply(). reference
+//              relationship scip-java maven jdk 17 java/io/Serializable# implementation
 //       ^^^^^^ definition scip-java maven . . snapshots/Color.Custom.
 //              kind Object
 //              display_name Custom
 //              signature_documentation
 //              > Color$.this.Custom$
+//              relationship scip-java maven . . scala/deriving/Mirror# implementation
+//              relationship scip-java maven . . scala/deriving/Mirror.Product# implementation
 //              relationship scip-java maven . . snapshots/Color.Custom# reference
 //              relationship scip-java maven . . snapshots/Color.Custom.apply(). reference
 //              definition scip-java maven . . snapshots/Color.Custom#`<init>`().

@@ -66,6 +66,7 @@ final class TastyDocumentIndexer(
     // whole document having been walked.
     descriptions.foreach { case (symbol, (sym, name)) =>
       val info = TastyDescriber.describe(sym, symbol, name)
+      TastyDescriber.ancestors(sym).foreach(info.addRelationships)
       cliqueRelationships(symbol, name).foreach(info.addRelationships)
       // Only locals carry this, matching the SemanticDB path: it is what lets a reader tell
       // which method a `local 4` belongs to, since the id itself says nothing.

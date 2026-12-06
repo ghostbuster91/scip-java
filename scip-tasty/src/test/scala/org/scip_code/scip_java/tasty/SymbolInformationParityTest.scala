@@ -164,9 +164,28 @@ class SymbolInformationParityTest {
 
 object SymbolInformationParityTest {
 
-  /** The symbols `info` claims to override. */
+  /** The members `info` claims to override.
+    *
+    * A class-like symbol's `is_implementation` edges are its supertypes, which only the
+    * TASTy side emits -- SemanticDB fills `overridden_symbols` for members alone -- so they
+    * are not overrides to compare. The golden snapshots cover them instead.
+    */
   private def overrideTargets(info: SymbolInformation): Set[String] =
-    info.getRelationshipsList.asScala.toList.filter(_.getIsImplementation).map(_.getSymbol).toSet
+    if (ClassLikeKinds.contains(info.getKind)) Set.empty
+    else
+      info.getRelationshipsList.asScala.toList
+        .filter(_.getIsImplementation)
+        .map(_.getSymbol)
+        .toSet
+
+  private val ClassLikeKinds: Set[SymbolInformation.Kind] = Set(
+    SymbolInformation.Kind.Class,
+    SymbolInformation.Kind.Trait,
+    SymbolInformation.Kind.Interface,
+    SymbolInformation.Kind.Enum,
+    SymbolInformation.Kind.Object,
+    SymbolInformation.Kind.PackageObject,
+  )
 
   private def renderRelationships(info: SymbolInformation): String =
     info.getRelationshipsList.asScala.toList

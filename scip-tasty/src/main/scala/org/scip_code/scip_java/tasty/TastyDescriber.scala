@@ -124,6 +124,50 @@ object TastyDescriber {
       case _ => Nil
     }
 
+  /** Roots every Scala class descends from, so an edge to them says nothing.
+    *
+    * `Object` is the one the javac path drops too. `AnyRef` is an alias of `Object` and
+    * does not appear in a linearization, but is listed so that the set states the intent
+    * rather than relying on that. `Product` and `Serializable` are deliberately kept: they
+    * are real, opt-in supertypes -- Java keeps `Serializable` for the same reason.
+    */
+  private val IgnoredAncestors: Set[String] =
+    Set("java/lang/Object#", "scala/Any#", "scala/AnyRef#", "scala/Matchable#")
+
+  /** An `is_implementation` edge from a class, trait, enum or object to each class it
+    * extends, so that "find implementations" on a type lists its Scala subclasses.
+    *
+    * Every ancestor, not only the direct parents, as `ScipVisitor.parentTypeElements` does
+    * for Java: with direct edges only, the chain from a class to a trait breaks wherever an
+    * intermediate class lives in a library nobody indexed.
+    *
+    * `is_reference` stays off, for the reason `supportsReferenceRelationship` gives: "find
+    * references" on a trait would otherwise list every subclass as a use of it.
+    *
+    * Kept out of `describe` and added only to document symbols. The indexed side's edges
+    * are already transitive, so the same edges on an external symbol would add nothing but
+    * size -- `scala/collection/immutable/List#` alone has some thirty ancestors.
+    *
+    * An object is described by its module value, whose ancestors are its module class's.
+    * A classpath too incomplete to linearize costs this one symbol its edges, as with
+    * `allOverriddenSymbols` in `overrides`.
+    */
+  def ancestors(sym: Symbol)(using Context, JavaOrderLookup): List[Relationship] =
+    scala.util
+      .Try {
+        val cls: Option[ClassSymbol] = sym match {
+          case c: ClassSymbol                                  => Some(c)
+          case t: TermSymbol if t.kind == TermSymbolKind.Module => t.moduleClass
+          case _                                               => None
+        }
+        cls.toList.flatMap(c => c.linearization.filterNot(_ == c))
+      }
+      .getOrElse(Nil)
+      .flatMap(TastySymbols.globalSymbol)
+      .filterNot(IgnoredAncestors)
+      .distinct
+      .map(s => Relationship.newBuilder().setSymbol(s).setIsImplementation(true).build())
+
   /** Mirrors `SemanticdbToScip.supportsReferenceRelationship`: a type-like symbol's
     * override relationship is not also a reference, or "find references" on a class or trait
     * would list every subclass as a use of it.
