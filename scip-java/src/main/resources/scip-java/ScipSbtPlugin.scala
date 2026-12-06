@@ -195,6 +195,7 @@ object ScipSbtPlugin extends AutoPlugin {
     }
 
     write(projectId, base, ".dependencies.txt", lines.toSeq)
+    write(projectId, base, ".dependency-scopes.txt", dependencyScopes.value)
     write(
       projectId,
       base,
@@ -204,6 +205,40 @@ object ScipSbtPlugin extends AutoPlugin {
     // The project's version, then the build's: `ThisBuild / scalaVersion` is what a project
     // that does not choose its own compiles with, which is what "default" means here.
     write(projectId, base, ".scala-version.txt", Seq(scalaVersion.value, (ThisBuild / scalaVersion).value))
+  }
+
+  /**
+   * The project's external dependencies, each with the narrowest Maven scope that describes where
+   * sbt puts it: `compile` (compile and runtime classpaths), `provided` (compile only), `runtime`
+   * (runtime only) or `test` (the test classpath only). Lines are `group ⇥ artifact ⇥ version ⇥
+   * scope`.
+   *
+   * Not part of `*.dependencies.txt`, whose four columns scip-java and other readers parse as they
+   * are, and named so that it does not end in `dependencies.txt`, which scip-java globs for.
+   * scip-java itself does not read it: it is for whatever uploads the index, to tell a library a
+   * build ships from one only its tests use.
+   */
+  private def dependencyScopes: Def.Initialize[Task[Seq[String]]] = Def.task {
+    type Module = (String, String, String)
+    def modules(classpath: Classpath): Seq[Module] =
+      classpath.flatMap(_.get(Keys.moduleIDStr)).map { serialized =>
+        val module = Classpaths.moduleIdJsonKeyFormat.read(serialized)
+        (module.organization, module.name, module.revision)
+      }
+    val compile = modules((Compile / externalDependencyClasspath).value)
+    val runtime = modules((Runtime / externalDependencyClasspath).value)
+    val test = modules((Test / externalDependencyClasspath).value)
+    val compileSet = compile.toSet
+    val runtimeSet = runtime.toSet
+    def scope(module: Module): String =
+      if (compileSet(module) && runtimeSet(module)) "compile"
+      else if (compileSet(module)) "provided"
+      else if (runtimeSet(module)) "runtime"
+      else "test"
+    (compile ++ runtime ++ test).distinct.map { module =>
+      val (org, name, revision) = module
+      List(org, name, revision, scope(module)).mkString("\t")
+    }
   }
 
   /**
