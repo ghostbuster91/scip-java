@@ -31,6 +31,7 @@ include(
     "scip-aggregator",
     "scip-semanticdb",
     "scip-tasty",
+    "scip-resolver",
     "scip-maven-plugin",
     "scip-gradle-plugin",
     "scip-java",

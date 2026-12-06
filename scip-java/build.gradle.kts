@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":scip-aggregator"))
     implementation(project(":scip-kotlin-analysis"))
     implementation(project(":scip-tasty"))
+    implementation(project(":scip-resolver"))
     implementation(project(":scip-semanticdb"))
     implementation(project(":scip-shared"))
     implementation(libs.clikt.jvm)

@@ -32,6 +32,88 @@ class IndexArtifactTest {
 
     @Test
     fun attributesDefinitionsToTheArtifactAndReferencesToItsDependencies() {
+        val fixture = appWithDependency()
+        val deps = work.resolve("deps.txt")
+        Files.writeString(deps, "com.example\tdep\t1.0\t${fixture.dep}\n")
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--binary-jar",
+                fixture.binary.toString(),
+                "--sources-jar",
+                fixture.sources.toString(),
+                "--dependencies",
+                deps.toString(),
+            )
+
+        assertAttributed(exit, output)
+        assertTrue("resolving" !in output, "nothing should be resolved:\n$output")
+    }
+
+    /** Given only coordinates, the jars and the dependencies come from the repository. */
+    @Test
+    fun resolvesEverythingElseFromTheCoordinates() {
+        val fixture = appWithDependency()
+        val repository = Files.createDirectories(work.resolve("repository"))
+        publish(repository, "dep", fixture.dep, sources = null, dependsOn = null)
+        publish(repository, "app", fixture.binary, fixture.sources, dependsOn = "dep")
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertTrue("resolving com.example:app:1.0" in output, output)
+        assertAttributed(exit, output)
+    }
+
+    @Test
+    fun refusesAnArtifactThatPublishesNoSources() {
+        val fixture = appWithDependency()
+        val repository = Files.createDirectories(work.resolve("repository"))
+        publish(repository, "dep", fixture.dep, sources = null, dependsOn = null)
+        publish(repository, "app", fixture.binary, sources = null, dependsOn = "dep")
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertNotEquals(0, exit, output)
+        assertTrue("com.example:app:1.0 publishes no sources jar" in output, output)
+    }
+
+    @Test
+    fun reportsAnArtifactTheRepositoriesLack() {
+        val repository = Files.createDirectories(work.resolve("repository"))
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:missing:1.0",
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertNotEquals(0, exit, output)
+        assertTrue("failed to fetch com.example:missing:1.0" in output, output)
+    }
+
+    private class Fixture(val dep: Path, val binary: Path, val sources: Path)
+
+    /** `com.example:app`, whose one class calls into `com.example:dep`. */
+    private fun appWithDependency(): Fixture {
         val dep =
             jar(
                 "dep.jar",
@@ -57,21 +139,10 @@ class IndexArtifactTest {
             )
         val binary = jar("app.jar", compile("app", *app.toList().toTypedArray(), classpath = dep))
         val sources = jar("app-sources.jar", app.mapValues { it.value.toByteArray() })
-        val deps = work.resolve("deps.txt")
-        Files.writeString(deps, "com.example\tdep\t1.0\t$dep\n")
+        return Fixture(dep, binary, sources)
+    }
 
-        val (exit, output) =
-            run(
-                "--coordinates",
-                "com.example:app:1.0",
-                "--binary-jar",
-                binary.toString(),
-                "--sources-jar",
-                sources.toString(),
-                "--dependencies",
-                deps.toString(),
-            )
-
+    private fun assertAttributed(exit: Int, output: String) {
         assertEquals(0, exit, output)
         assertTrue(output.contains("indexed 1 document(s) of com.example:app:1.0"), output)
         val index = Index.parseFrom(Files.readAllBytes(work.resolve("index.scip")))
@@ -90,6 +161,34 @@ class IndexArtifactTest {
         )
     }
 
+    /** Lays `com.example:<artifact>:1.0` out in a Maven repository, with a POM. */
+    private fun publish(
+        repository: Path,
+        artifact: String,
+        binary: Path,
+        sources: Path?,
+        dependsOn: String?,
+    ) {
+        val dir = Files.createDirectories(repository.resolve("com/example/$artifact/1.0"))
+        Files.copy(binary, dir.resolve("$artifact-1.0.jar"))
+        if (sources != null) Files.copy(sources, dir.resolve("$artifact-1.0-sources.jar"))
+        val dependency =
+            if (dependsOn == null) ""
+            else
+                "<dependencies><dependency><groupId>com.example</groupId>" +
+                    "<artifactId>$dependsOn</artifactId><version>1.0</version></dependency>" +
+                    "</dependencies>"
+        Files.writeString(
+            dir.resolve("$artifact-1.0.pom"),
+            "<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId>" +
+                "<artifactId>$artifact</artifactId><version>1.0</version>$dependency</project>\n",
+        )
+    }
+
+    /** A dependency file listing nothing, which keeps a run from resolving dependencies. */
+    private fun noDependencies(): String =
+        Files.writeString(work.resolve("no-deps.txt"), "").toString()
+
     @Test
     fun failsWhenNoSourceProducesADocument() {
         val binary = jar("app.jar", compile("app", "A.java" to "public class A {}\n"))
@@ -103,6 +202,8 @@ class IndexArtifactTest {
                 binary.toString(),
                 "--sources-jar",
                 sources.toString(),
+                "--dependencies",
+                noDependencies(),
             )
 
         assertNotEquals(0, exit, output)
@@ -135,6 +236,8 @@ class IndexArtifactTest {
                 binary.toString(),
                 "--sources-jar",
                 sources.toString(),
+                "--dependencies",
+                noDependencies(),
             )
 
         assertNotEquals(0, exit, output)

@@ -1,5 +1,6 @@
 [versions]
 clikt = "5.2.1"
+coursier = "2.1.27"
 gradle-api = "8.11.1"
 guava = "33.7.2-jre"
 junit-jupiter = "5.11.4"
@@ -26,6 +27,7 @@ vanniktech-maven-publish = "0.37.0"
 [libraries]
 caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version = "3.3.1" }
 clikt-jvm = { module = "com.github.ajalt.clikt:clikt-jvm", version.ref = "clikt" }
+coursier = { module = "io.get-coursier:coursier_3", version.ref = "coursier" }
 gradle-api = { module = "dev.gradleplugins:gradle-api", version.ref = "gradle-api" }
 gradle-test-kit = { module = "dev.gradleplugins:gradle-test-kit", version.ref = "gradle-api" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }

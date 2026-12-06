@@ -821,6 +821,10 @@
    "module": "sha256-4oZuu8RmgFy5B+ZZc3jIgSSYtCIL6dF0mvOp9F2jvBk=",
    "pom": "sha256-tRHwy9KXGCZWE0ImjyX3pot4maOncgKjbJmOVeFm0+c="
   },
+  "com/github/plokhotnyuk/jsoniter-scala#jsoniter-scala-core_3/2.43.0": {
+   "jar": "sha256-uHUI+I35AhS8zGJHt94Qw9flfOtn99h09JWihuI9Ywk=",
+   "pom": "sha256-pEee7gkf4l2ZMwBqw0c9gmrDnXjwacw6k9Kq28xduOk="
+  },
   "com/google#google/5": {
    "pom": "sha256-4J00XnPKP7yn8+BfMN63Tp053Wt5qT/ujFEfI0F7aCg="
   },
@@ -967,6 +971,50 @@
    "jar": "sha256-IGsYOW4i9p6dJztEdow8CC7iesQGqBtUUW5ijEwTqrk=",
    "module": "sha256-VQb+Y7DKD3kg4CqP+OBQFzSmzIbWK15IImuW+4CcDjM=",
    "pom": "sha256-WpweKy+YRCaPpD3MnDHdOiOu8heDudJ3NQLFkBROm18="
+  },
+  "io/get-coursier#coursier-cache_3/2.1.27": {
+   "jar": "sha256-o11UC8l7sjl/pdJTsv7h+SH/pjn8G8HyA8H7nKROPkQ=",
+   "pom": "sha256-1hP1LhhHhE9CaGJsifWGOClO+Xhzo/nqBCSrymPNZoA="
+  },
+  "io/get-coursier#coursier-core_3/2.1.27": {
+   "jar": "sha256-Gid5yJuX/+JcmUSLfUsi69NSeR6zdb+tESNPLZ+KRoo=",
+   "pom": "sha256-frl5ElvXB0PgNEyAnOEUSzZlbvQ7LNu6wR9equzi/XI="
+  },
+  "io/get-coursier#coursier-paths/2.1.27": {
+   "jar": "sha256-OyLd8TzafAg8ozz+R9DhyUFeEnXCymQT5iRv3EfL7lM=",
+   "pom": "sha256-IuTh1nBl6YkSt7+rdsduFiHdPTKQIu6058Obf9PNi5U="
+  },
+  "io/get-coursier#coursier-util_3/2.1.27": {
+   "jar": "sha256-ZI2AuA6aAYOfo9K3s2Dp5zXhmXDGoGzw2YSt0nYLzxY=",
+   "pom": "sha256-w+K0jxLJrT4VqqH2qIGJzUKaijt7AsMHRyjTV1vtgIY="
+  },
+  "io/get-coursier#coursier_3/2.1.27": {
+   "jar": "sha256-hDWhre0HVBiozaqQF38aMSqaoD7iryV6zb3qAJZItH8=",
+   "pom": "sha256-e//J2zVldUnKrdKKnzEpqAk+c8NB7/LQ2ZgbqtySTLg="
+  },
+  "io/get-coursier#dependency_3/0.3.4": {
+   "jar": "sha256-u7Smhej9o1udnMZBepGe6awCQW/Cay7iq9ZfmqyQosg=",
+   "pom": "sha256-gjzc6ABjRxx9rxU4+jqmFqwTyUlLiM1uN5sV8kz+8lE="
+  },
+  "io/get-coursier#versions_3/0.7.0": {
+   "jar": "sha256-9yZWSt9Zl/6ufWjlu0kSGPrNB1/D0nvhmA0D0S/ZKl8=",
+   "pom": "sha256-DS6V4+5FGCUCTFSZlaHpfZ++5Dw5t1FaoTaWz6lXAVU="
+  },
+  "io/get-coursier/jniutils#windows-jni-utils/0.5.0": {
+   "jar": "sha256-V+2wgp5OuPfxK02HiOQsuQC3WijrPTlIk1+b0r6z6kA=",
+   "pom": "sha256-08XN/Xl4R0SHB9lp/9bdfbCPKeK+cPHwxSADOJdg5z0="
+  },
+  "io/github/alexarchambault#concurrent-reference-hash-map/1.1.0": {
+   "jar": "sha256-VScHmCIJr7n+/9zLLnPMRoGhNT40pH3xv2Q9HS4KL2E=",
+   "pom": "sha256-IQlmhvmWRpTbG48W9HHDubj7J445CVD6xoN2DEpvCBY="
+  },
+  "io/github/alexarchambault#is-terminal/0.1.2": {
+   "jar": "sha256-chyzG5rocTa4EHWO29+dwfNj4ti/bZuio2QtEauwlSY=",
+   "pom": "sha256-p+jInPM5u5kz4LVmWAhBXaCOmbWy0buQg9mDzy67GcE="
+  },
+  "io/github/alexarchambault/native-terminal#native-terminal/0.1.0": {
+   "jar": "sha256-F7ZF4mjmA4fluP8zEigw9ZJ+736Cs/UD8rnyrrCyiOw=",
+   "pom": "sha256-pJksvHvgPNIUtqwSJfE2e7eyGhXG6Pjtt++zPK9UZHE="
   },
   "io/github/java-diff-utils#java-diff-utils-parent/4.15": {
    "pom": "sha256-CefUSnz6GbxrI8rRTsCkHzKuC1l/Dias6RkW/cK7XII="
@@ -1135,8 +1183,15 @@
    "jar": "sha256-Y2ZG2kBBPnSWOz9LQMnF3PtC89Ds8bk9bd9ciV7/5CI=",
    "pom": "sha256-n/4orsyfVG7JaV8tUh9nRZtLNpFxSMCNFvRVazg9Mo8="
   },
+  "org/jline#jline-native/3.30.17": {
+   "jar": "sha256-3f0syH5g/6+WRnNtd9gaeoUQINdAVwaehrR0oGaRQIU=",
+   "pom": "sha256-JW0I/rPSglOj6zzjb3wwGW+N9mMxMBbZB6G8L5UkKNc="
+  },
   "org/jline#jline-parent/3.27.1": {
    "pom": "sha256-6WT9B2wgziTdtI3XN6CNYFA0cAXj5u7IL/XrBD1WFYE="
+  },
+  "org/jline#jline-parent/3.30.17": {
+   "pom": "sha256-vPMUU2VXVD/x5h01vtgsJYaYoMj4kUdnP32bjOysJyY="
   },
   "org/jline#jline-terminal-jni/3.27.1": {
    "jar": "sha256-5Lxk8eaOn7JdgFFzOOdqvKHgFFuC44m1wrLH1x0VD4I=",
@@ -1236,6 +1291,10 @@
    "jar": "sha256-zYCI20RX6EYQz98DgejC+S9An7VlrV15KjvcfTdSYFg=",
    "pom": "sha256-2bnN0ihYMxfCD7M2EmaeW4089s6Ksl/UvR2MaQ3ocic="
   },
+  "org/scala-lang/modules#scala-collection-compat_3/2.14.0": {
+   "jar": "sha256-DUTLD6f4Z66ejXai38WJha7C/k6Dbrs7ZxRyojynTUg=",
+   "pom": "sha256-fF4gH8fYlJBwOY6ogc0cm4RRPG+HKSXw19RU/DKfiuA="
+  },
   "org/scala-lang/modules#scala-parallel-collections_2.13/0.2.0": {
    "jar": "sha256-0V8i8TCLmOmsUqPRrI1YLVSNbYUrERbL31pQ9DEkbtE=",
    "pom": "sha256-KpXuHbIOpnF42bQrTOCbFHIjqj7qmSxz8mKttclzORk="
@@ -1247,6 +1306,10 @@
   "org/scala-lang/modules#scala-xml_2.13/2.3.0": {
    "jar": "sha256-S01mmMdL/4ShBRArv1g5CYDce7jEC96kvHJwQLP5Zr0=",
    "pom": "sha256-nlKx4JOFPhRrC3VgWvmFQyGRk8rU6lDQe5RGX0r6gVw="
+  },
+  "org/scala-lang/modules#scala-xml_3/2.5.0": {
+   "jar": "sha256-gxzwb94xQ+Yx258rT4GbC77Mi/g6rbkItbyA5AaXYxA=",
+   "pom": "sha256-92oMENccQxXiy0DvhWV7SCqpIE74gGpAkDzxwVCSa6E="
   },
   "org/scala-sbt#collections_2.13/1.11.5": {
    "jar": "sha256-IKFJXD4BGmpg/TkfZqpI7Egrnaah0n6kHNNf46+M9jk=",
@@ -1346,6 +1409,14 @@
   },
   "org/sonatype/oss#oss-parent/7": {
    "pom": "sha256-tR+IZ8kranIkmVV/w6H96ne9+e9XRyL+kM5DailVlFQ="
+  },
+  "org/virtuslab/scala-cli#config_3/1.18.0": {
+   "jar": "sha256-eXY6OTOhIVbSAN++jYroLRbCXnNadaf8BnsWRqcBboM=",
+   "pom": "sha256-5v7V5oIpblKOIU0hFpgvrC9ZckMQFxBNZ6Pe8g7mGfQ="
+  },
+  "org/virtuslab/scala-cli#specification-level_3/1.18.0": {
+   "jar": "sha256-UGVRSV93SzgbbQ8OxJzffwyP7KxZ/iGn+4DAZsZI3Fc=",
+   "pom": "sha256-8xwl3yyv+u5JfzzCwzwD+bFu6ns61vKHF8nl5rkF4/g="
   },
   "tools/jackson#jackson-base/3.2.1": {
    "pom": "sha256-CwQG4564Fa5hVC6UItd1TSEFQ5rcpqMhZq7XOibqB/M="

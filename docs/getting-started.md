@@ -188,26 +188,41 @@ org.scip_code.scip_java.ScipJava.INSTANCE.printHelp(Console.out)
 
 ## Run `scip-java index-artifact`
 
-`scip-java index-artifact` indexes a library that is already published, from its
-binary jar and sources jar. It runs no build, and it fetches nothing: you supply
-the jars and the artifact's resolved dependencies.
+`scip-java index-artifact` indexes a library that is already published. Given
+only its Maven coordinates, it resolves the binary jar, the sources jar and the
+transitive dependencies with [coursier](https://get-coursier.io):
+
+```sh
+$ scip-java index-artifact --coordinates com.monovore:decline_3:2.6.2
+resolving com.monovore:decline_3:2.6.2
+indexed 17 document(s) of com.monovore:decline_3:2.6.2: 17 Scala, 0 Java, 0 Kotlin
+/path/to/index.scip
+```
+
+Resolution uses Maven Central and the local Ivy repository, or the repositories
+`COURSIER_REPOSITORIES` lists instead. `--repository` adds more, in coursier's
+syntax: a URL, or a name such as `central`. `--no-default-repositories` keeps
+only those. Credentials, mirrors and the download cache are coursier's own, so a
+second run of the same artifact needs no network. An artifact that publishes no
+sources jar fails, because there is nothing to index.
+
+Any of the inputs can also be passed in, and then it is not resolved. When all
+three are passed, the run needs no network at all:
 
 ```sh
 $ scip-java index-artifact \
     --coordinates com.monovore:decline_3:2.6.2 \
     --binary-jar decline_3-2.6.2.jar \
     --sources-jar decline_3-2.6.2-sources.jar \
-    --dependencies deps.txt \
-    --output index.scip
-indexed 17 document(s) of com.monovore:decline_3:2.6.2: 17 Scala, 0 Java, 0 Kotlin
-/path/to/index.scip
+    --dependencies deps.txt
 ```
 
 Definitions are attributed to `--coordinates`. References into a dependency are
-attributed to the coordinates `--dependencies` gives for it. The file has one
+attributed to that dependency's coordinates. A `--dependencies` file has one
 entry per line. An entry is either `group⇥artifact⇥version⇥path`, the format of
 the `dependencies.txt` files `scip-java index` writes, or a bare path that only
-goes on the classpath. Blank lines and lines starting with `#` are ignored.
+goes on the classpath. Blank lines and lines starting with `#` are ignored. An
+empty file means the artifact has no dependencies.
 
 Each source in the sources jar is indexed by its language, and documents are
 named by their path in the sources jar:
@@ -230,7 +245,7 @@ named by their path in the sources jar:
 
 Every source that could not be indexed is reported as a warning. The command
 exits non-zero only when no source produced a document, when the TASTy cannot be
-read, or when the inputs are invalid.
+read, when resolution fails, or when the inputs are invalid.
 
 ## Supported programming languages
 

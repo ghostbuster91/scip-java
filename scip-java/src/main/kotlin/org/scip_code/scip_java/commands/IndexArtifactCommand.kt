@@ -7,6 +7,7 @@ import com.github.ajalt.clikt.core.requireObject
 import com.github.ajalt.clikt.parameters.options.convert
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
+import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.types.path
@@ -19,6 +20,8 @@ import org.scip_code.scip_java.artifact.ArtifactDependency
 import org.scip_code.scip_java.artifact.ArtifactIndexer
 import org.scip_code.scip_java.artifact.MalformedDependencies
 import org.scip_code.scip_java.artifact.MavenCoordinates
+import org.scip_code.scip_java.resolver.ArtifactResolver
+import org.scip_code.scip_java.resolver.ResolutionFailed
 
 /**
  * `scip-java index-artifact`: indexes a published artifact from its binary and sources jars, with
@@ -27,10 +30,12 @@ import org.scip_code.scip_java.artifact.MavenCoordinates
 class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
 
     override fun help(context: Context): String =
-        "Generate an SCIP index for a published artifact from its binary jar and sources jar. " +
-            "Definitions are attributed to the artifact's Maven coordinates. Scala 3 sources are " +
-            "indexed from the TASTy in the binary jar, Java and Kotlin sources by compiling them " +
-            "against the binary jar and the dependencies. Exits non-zero when nothing was indexed."
+        "Generate an SCIP index for a published artifact. Given only its Maven coordinates, the " +
+            "binary jar, sources jar and dependencies are resolved from Maven repositories; any of " +
+            "them can be passed instead. Definitions are attributed to the artifact's coordinates. " +
+            "Scala 3 sources are indexed from the TASTy in the binary jar, Java and Kotlin sources " +
+            "by compiling them against the binary jar and the dependencies. Exits non-zero when " +
+            "nothing was indexed."
 
     private val app: ScipJavaApp by requireObject()
 
@@ -45,11 +50,15 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
             }
             .required()
 
-    private val binaryJar: Path by
-        option("--binary-jar", help = "The artifact's jar of compiled classes.").path().required()
+    private val binaryJar: Path? by
+        option(
+                "--binary-jar",
+                help = "The artifact's jar of compiled classes. Resolved when left out.",
+            )
+            .path()
 
-    private val sourcesJar: Path by
-        option("--sources-jar", help = "The artifact's sources jar.").path().required()
+    private val sourcesJar: Path? by
+        option("--sources-jar", help = "The artifact's sources jar. Resolved when left out.").path()
 
     private val dependencies: Path? by
         option(
@@ -57,10 +66,31 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
                 help =
                     "A file listing the artifact's compile classpath, one entry per line: " +
                         "'group<TAB>artifact<TAB>version<TAB>path' to attribute references into it, " +
-                        "or a bare path. Without it, only references into the artifact itself and " +
-                        "the JDK resolve.",
+                        "or a bare path. Resolved transitively when left out; pass an empty file " +
+                        "for none.",
             )
             .path()
+
+    private val repositories: List<String> by
+        option(
+                "--repository",
+                help =
+                    "A repository to resolve from, in coursier's syntax: a URL, or a name such " +
+                        "as 'central' or 'ivy2Local'. Repeatable, and tried after the default " +
+                        "repositories. Credentials come from coursier's configuration.",
+                metavar = "REPOSITORY",
+            )
+            .multiple()
+
+    private val defaultRepositories: Boolean by
+        option(
+                "--default-repositories",
+                "--no-default-repositories",
+                help =
+                    "Whether to resolve from Maven Central and the local Ivy repository (or " +
+                        "COURSIER_REPOSITORIES) besides the --repository ones.",
+            )
+            .flag("--no-default-repositories", default = true)
 
     private val output: Path by
         option("--output", help = "The path where to generate the SCIP index.")
@@ -93,15 +123,7 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
 
     private fun doRun(): Int {
         val cwd = app.env.workingDirectory.toAbsolutePath()
-        val binary = cwd.resolve(binaryJar).normalize()
-        val sources = cwd.resolve(sourcesJar).normalize()
-        for ((flag, jar) in listOf("--binary-jar" to binary, "--sources-jar" to sources)) {
-            if (!Files.isRegularFile(jar)) {
-                app.error("$flag: no such file: $jar")
-                return 1
-            }
-        }
-        val deps = readDependencies(cwd) ?: return 1
+        val inputs = inputs(cwd) ?: return 1
 
         val explicit = temporaryDirectory?.let { cwd.resolve(it) }
         val work = explicit ?: Files.createTempDirectory("scip-java-artifact")
@@ -109,9 +131,9 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
             return ArtifactIndexer(
                     app = app,
                     coordinates = coordinates,
-                    binaryJar = binary,
-                    sourcesJar = sources,
-                    dependencies = deps,
+                    binaryJar = inputs.binaryJar,
+                    sourcesJar = inputs.sourcesJar,
+                    dependencies = inputs.dependencies,
                     output = cwd.resolve(output).normalize(),
                     javaHome = resolveJavaHome(cwd),
                     workDirectory = Files.createDirectories(work),
@@ -122,8 +144,85 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
         }
     }
 
-    private fun readDependencies(cwd: Path): List<ArtifactDependency>? {
-        val file = dependencies?.let { cwd.resolve(it) } ?: return emptyList()
+    private data class Inputs(
+        val binaryJar: Path,
+        val sourcesJar: Path,
+        val dependencies: List<ArtifactDependency>,
+    )
+
+    /**
+     * The jars to index, as given on the command line, with whatever was left out resolved from
+     * Maven repositories. Nothing is resolved when all three are given, so that run needs no
+     * network. Returns `null` after reporting an error.
+     */
+    private fun inputs(cwd: Path): Inputs? {
+        val binary = existing(cwd, "--binary-jar", binaryJar) ?: return null
+        val sources = existing(cwd, "--sources-jar", sourcesJar) ?: return null
+        val deps =
+            if (dependencies == null) null else readDependencies(cwd, dependencies!!) ?: return null
+        if (binary is Given && sources is Given && deps != null) {
+            return Inputs(binary.path, sources.path, deps)
+        }
+        return try {
+            val resolver = ArtifactResolver.instance(repositories, defaultRepositories)
+            val resolved =
+                if (binary is Given && deps != null) null
+                else {
+                    app.info("resolving $coordinates")
+                    resolver.resolve(
+                        coordinates.groupId,
+                        coordinates.artifactId,
+                        coordinates.version,
+                    )
+                }
+            val sourcesJar =
+                (sources as? Given)?.path
+                    ?: resolver
+                        .sources(coordinates.groupId, coordinates.artifactId, coordinates.version)
+                        .orElse(null)
+                    ?: run {
+                        app.error(
+                            "$coordinates publishes no sources jar, and there is nothing to index " +
+                                "without one. Pass it with --sources-jar if it is published elsewhere."
+                        )
+                        return null
+                    }
+            Inputs(
+                binaryJar = (binary as? Given)?.path ?: resolved!!.binaryJar(),
+                sourcesJar = sourcesJar,
+                dependencies =
+                    deps
+                        ?: resolved!!.dependencies().map {
+                            ArtifactDependency(
+                                it.path(),
+                                MavenCoordinates(it.groupId(), it.artifactId(), it.version()),
+                            )
+                        },
+            )
+        } catch (e: ResolutionFailed) {
+            app.error(e.message ?: e.toString())
+            null
+        }
+    }
+
+    /** A jar given on the command line, or [Missing] when the flag was left out. */
+    private sealed interface Jar
+
+    private data class Given(val path: Path) : Jar
+
+    private data object Missing : Jar
+
+    /** [path] resolved against [cwd], or `null` after reporting that it does not exist. */
+    private fun existing(cwd: Path, flag: String, path: Path?): Jar? {
+        if (path == null) return Missing
+        val jar = cwd.resolve(path).normalize()
+        if (Files.isRegularFile(jar)) return Given(jar)
+        app.error("$flag: no such file: $jar")
+        return null
+    }
+
+    private fun readDependencies(cwd: Path, path: Path): List<ArtifactDependency>? {
+        val file = cwd.resolve(path)
         if (!Files.isRegularFile(file)) {
             app.error("--dependencies: no such file: $file")
             return null
