@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":scip-kotlin-analysis"))
     implementation(project(":scip-tasty"))
     implementation(project(":scip-semanticdb"))
+    implementation(project(":scip-shared"))
     implementation(libs.clikt.jvm)
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlinx.serialization.json.jvm)

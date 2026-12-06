@@ -186,6 +186,52 @@ options.
 org.scip_code.scip_java.ScipJava.INSTANCE.printHelp(Console.out)
 ```
 
+## Run `scip-java index-artifact`
+
+`scip-java index-artifact` indexes a library that is already published, from its
+binary jar and sources jar. It runs no build, and it fetches nothing: you supply
+the jars and the artifact's resolved dependencies.
+
+```sh
+$ scip-java index-artifact \
+    --coordinates com.monovore:decline_3:2.6.2 \
+    --binary-jar decline_3-2.6.2.jar \
+    --sources-jar decline_3-2.6.2-sources.jar \
+    --dependencies deps.txt \
+    --output index.scip
+indexed 17 document(s) of com.monovore:decline_3:2.6.2: 17 Scala, 0 Java, 0 Kotlin
+/path/to/index.scip
+```
+
+Definitions are attributed to `--coordinates`. References into a dependency are
+attributed to the coordinates `--dependencies` gives for it. The file has one
+entry per line. An entry is either `group⇥artifact⇥version⇥path`, the format of
+the `dependencies.txt` files `scip-java index` writes, or a bare path that only
+goes on the classpath. Blank lines and lines starting with `#` are ignored.
+
+Each source in the sources jar is indexed by its language, and documents are
+named by their path in the sources jar:
+
+- **Scala 3** is read from the TASTy in the binary jar. TASTy records where each
+  file was in the library's own build (`core/src/main/scala/com/example/Foo.scala`).
+  That path is matched to the sources-jar file that ends it (`com/example/Foo.scala`).
+  A cross-built library can compile two files with the same tail, such as
+  `jvm/.../Platform.scala` and `shared/.../Platform.scala`, but a sources jar can
+  hold only one of them. When that happens, the file goes to the path whose class
+  names it contains, and the other path is reported. The TASTy version is checked
+  before anything is read. An artifact published with a Scala 3 newer than
+  scip-java supports fails with a message naming the version. Scala 2 artifacts
+  have no TASTy, so their sources are skipped with a warning.
+- **Java** is compiled with the SCIP plugin against the binary jar and the
+  dependencies. Annotation processing is off. Sources that fail to compile, such
+  as ones that use code generated at build time, are indexed partially or not at
+  all. A javac failure is a warning, not an error. `--java-home` chooses the JDK.
+- **Kotlin** is indexed with the Analysis API against the same classpath.
+
+Every source that could not be indexed is reported as a warning. The command
+exits non-zero only when no source produced a document, when the TASTy cannot be
+read, or when the inputs are invalid.
+
 ## Supported programming languages
 
 | Programming language | Gradle | Maven | sbt | Tracking issue |

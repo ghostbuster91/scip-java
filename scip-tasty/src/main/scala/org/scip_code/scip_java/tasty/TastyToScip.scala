@@ -1,13 +1,15 @@
 package org.scip_code.scip_java.tasty
 
 import java.io.IOException
+import java.net.URI
 import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path}
+import java.nio.file.{FileSystems, Files, Path}
 import java.{util as ju}
 
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
+import scala.util.{Failure, Success, Try, Using}
 
 import org.scip_code.scip.{Document, SymbolInformation}
 import org.scip_code.scip_java.shared.{ScipShardPaths, ScipShardWriter}
@@ -47,6 +49,10 @@ object TastyToScip {
     val warnings: ju.List[String],
     val coveredSources: ju.Set[String],
     val writtenShards: ju.List[Path],
+    /** Paths as pickled into TASTy whose source was not indexed because no file could be
+      * matched to it. Each also has a warning saying why.
+      */
+    val unmatchedSources: ju.List[String],
   )
 
   /** Indexes every Scala 3 class found in `classDirs`.
@@ -72,23 +78,77 @@ object TastyToScip {
     classpath: ju.List[Path],
     shardDiscriminator: String,
     skipping: ju.Set[String],
+  ): Result =
+    run(
+      targetRoot,
+      classDirs,
+      classpath,
+      shardDiscriminator,
+      new UnderSourceRoot(sourceRoot, skipping.asScala.toSet),
+      "TASTy indexing failed, leaving Scala sources to SemanticDB",
+    )
+
+  /** [[convert]] for a caller converting a single project, which has nothing to skip. */
+  def convert(
+    sourceRoot: Path,
+    targetRoot: Path,
+    classDirs: ju.List[Path],
+    classpath: ju.List[Path],
+    shardDiscriminator: String,
+  ): Result =
+    convert(sourceRoot, targetRoot, classDirs, classpath, shardDiscriminator, ju.Set.of())
+
+  /** Indexes a published artifact: the Scala 3 classes in `binaries`, against the sources
+    * unpacked from its sources jar into `sourcesRoot`.
+    *
+    * A sources jar is laid out by package (`com/example/Foo.scala`) while TASTy records where
+    * the file sat in the library's own build (`core/src/main/scala/com/example/Foo.scala`),
+    * so a recorded path is matched to the file under `sourcesRoot` that is its longest tail;
+    * see [[ByPathTail]]. Documents are named by that file's path, since that is the one a
+    * reader of the sources jar can open.
+    *
+    * `classpath` is the artifact's dependencies, without the JRE, which is added here.
+    */
+  def convertArtifact(
+    sourcesRoot: Path,
+    targetRoot: Path,
+    binaries: ju.List[Path],
+    classpath: ju.List[Path],
+  ): Result =
+    run(
+      targetRoot,
+      binaries,
+      (classpath.asScala.toList ++ jdkClasspath()).asJava,
+      "",
+      new ByPathTail(sourcesRoot),
+      "TASTy indexing failed",
+    )
+
+  private def run(
+    targetRoot: Path,
+    classDirs: ju.List[Path],
+    classpath: ju.List[Path],
+    shardDiscriminator: String,
+    locator: SourceLocator,
+    failure: String,
   ): Result = {
     val warnings = mutable.ListBuffer.empty[String]
     val covered = mutable.LinkedHashSet.empty[String]
     val shards = mutable.ListBuffer.empty[Path]
+    val unmatched = mutable.ListBuffer.empty[String]
 
     val written: Int =
       try
         convertInto(
-          sourceRoot,
           targetRoot,
           classDirs,
           classpath,
           shardDiscriminator,
-          skipping.asScala.toSet,
+          locator,
           warnings,
           covered,
           shards,
+          unmatched,
         )
       catch {
         // Reading the classpath and initializing the context can both fail -- an unreadable
@@ -101,36 +161,32 @@ object TastyToScip {
         // `Exception`. Indexing tapir hit exactly that while reading an annotation, and an
         // `Exception` handler let it escape and take the whole run down.
         case NonFatal(e) =>
-          warnings += s"TASTy indexing failed, leaving Scala sources to SemanticDB: $e"
+          warnings += s"$failure: $e"
           0
         case e: StackOverflowError =>
-          warnings += s"TASTy indexing failed, leaving Scala sources to SemanticDB: $e"
+          warnings += s"$failure: $e"
           0
       }
 
-    new Result(written, warnings.toList.asJava, covered.asJava, shards.toList.asJava)
+    new Result(
+      written,
+      warnings.toList.asJava,
+      covered.asJava,
+      shards.toList.asJava,
+      unmatched.toList.asJava,
+    )
   }
 
-  /** [[convert]] for a caller converting a single project, which has nothing to skip. */
-  def convert(
-    sourceRoot: Path,
-    targetRoot: Path,
-    classDirs: ju.List[Path],
-    classpath: ju.List[Path],
-    shardDiscriminator: String,
-  ): Result =
-    convert(sourceRoot, targetRoot, classDirs, classpath, shardDiscriminator, ju.Set.of())
-
   private def convertInto(
-    sourceRoot: Path,
     targetRoot: Path,
     classDirs: ju.List[Path],
     classpath: ju.List[Path],
     shardDiscriminator: String,
-    skipping: Set[String],
+    locator: SourceLocator,
     warnings: mutable.ListBuffer[String],
     covered: mutable.LinkedHashSet[String],
     shards: mutable.ListBuffer[Path],
+    unmatched: mutable.ListBuffer[String],
   ): Int = {
     var written: Int = 0
     val defined = mutable.HashSet.empty[String]
@@ -144,36 +200,25 @@ object TastyToScip {
     given Context = Contexts.Context.initialize(entries)
     given JavaOrderLookup = JavaOrderLookup(Some(new JavaMethodOrder(entries)))
 
-    for ((pickledPath, classes) <- groupBySource(entries.take(projectCount), warnings)) {
+    val located: List[Located] =
+      locator.locate(groupBySource(entries.take(projectCount), warnings), warnings, unmatched)
+    for (Located(pickledPath, relativePath, text, classes) <- located) {
       try {
-        relativize(sourceRoot, pickledPath) match {
-          case None =>
-            warnings += s"skipping $pickledPath: outside the source root $sourceRoot"
-          case Some(relativePath) if skipping.contains(relativePath) =>
-            // A project converted earlier already describes this source; see `convert`.
-            ()
-          case Some(relativePath) =>
-            readSource(sourceRoot, relativePath) match {
-              case None =>
-                warnings += s"skipping $relativePath: no such file under $sourceRoot"
-              case Some(text) =>
-                val indexer = new TastyDocumentIndexer(pickledPath, relativePath, text)
-                classes.foreach(cls => cls.tree.foreach(indexer.index))
-                val document: Document = indexer.result()
-                defined ++= indexer.definedSymbols
-                indexer.referencedSymbols.foreach { case (symbol, sym) =>
-                  referenced.getOrElseUpdate(symbol, sym)
-                }
-                if (document.getOccurrencesCount > 0) {
-                  val shard: Path =
-                    ScipShardPaths.shardPathForRelativeSource(targetRoot, Path.of(relativePath))
-                  Files.createDirectories(shard.getParent)
-                  ScipShardWriter.writeShard(shard, document)
-                  covered += relativePath
-                  shards += shard
-                  written += 1
-                }
-            }
+        val indexer = new TastyDocumentIndexer(pickledPath, relativePath, text)
+        classes.foreach(cls => cls.tree.foreach(indexer.index))
+        val document: Document = indexer.result()
+        defined ++= indexer.definedSymbols
+        indexer.referencedSymbols.foreach { case (symbol, sym) =>
+          referenced.getOrElseUpdate(symbol, sym)
+        }
+        if (document.getOccurrencesCount > 0) {
+          val shard: Path =
+            ScipShardPaths.shardPathForRelativeSource(targetRoot, Path.of(relativePath))
+          Files.createDirectories(shard.getParent)
+          ScipShardWriter.writeShard(shard, document)
+          covered += relativePath
+          shards += shard
+          written += 1
         }
       } catch {
         case e: IOException        => warnings += s"failed to write a shard for $pickledPath: $e"
@@ -344,4 +389,240 @@ object TastyToScip {
     if (Files.isRegularFile(file)) Some(new String(Files.readAllBytes(file), StandardCharsets.UTF_8))
     else None
   }
+
+  /** The JRE, which tasty-query requires on the classpath explicitly: it resolves even
+    * `java.lang` through the classpath it is given and has no implicit view of the platform.
+    */
+  private[tasty] def jdkClasspath(): List[Path] = {
+    val modulesRoot: Path = FileSystems.getFileSystem(URI.create("jrt:/")).getPath("modules")
+    Using.resource(Files.list(modulesRoot)) { stream =>
+      stream.iterator().asScala.filter(Files.isDirectory(_)).toList
+    }
+  }
+
+  /** One source file to index: the path TASTy recorded for it, the path its document is
+    * named by, its text, and the top-level classes compiled from it.
+    */
+  private final case class Located(
+    pickledPath: String,
+    relativePath: String,
+    text: String,
+    classes: List[ClassSymbol],
+  )
+
+  /** Decides which file each path recorded in TASTy is read from.
+    *
+    * Every recorded path either becomes a [[Located]] or is reported: a warning saying why,
+    * and an entry in `unmatched` -- except a path the caller asked to skip, which is neither.
+    */
+  private sealed trait SourceLocator {
+    def locate(
+      groups: List[(String, List[ClassSymbol])],
+      warnings: mutable.ListBuffer[String],
+      unmatched: mutable.ListBuffer[String],
+    )(using Context): List[Located]
+  }
+
+  /** A build's own sources: the recorded path is relative to the `-sourceroot` the build
+    * compiled with, which is `sourceRoot`.
+    */
+  private final class UnderSourceRoot(sourceRoot: Path, skipping: Set[String])
+      extends SourceLocator {
+
+    def locate(
+      groups: List[(String, List[ClassSymbol])],
+      warnings: mutable.ListBuffer[String],
+      unmatched: mutable.ListBuffer[String],
+    )(using Context): List[Located] =
+      groups.flatMap { case (pickledPath, classes) =>
+        relativize(sourceRoot, pickledPath) match {
+          case None =>
+            warnings += s"skipping $pickledPath: outside the source root $sourceRoot"
+            unmatched += pickledPath
+            None
+          case Some(relativePath) if skipping.contains(relativePath) =>
+            // A project converted earlier already describes this source; see `convert`.
+            None
+          case Some(relativePath) =>
+            Try(readSource(sourceRoot, relativePath)) match {
+              case Success(Some(text)) => Some(Located(pickledPath, relativePath, text, classes))
+              case Success(None) =>
+                warnings += s"skipping $relativePath: no such file under $sourceRoot"
+                unmatched += pickledPath
+                None
+              case Failure(e) =>
+                warnings += s"skipping $relativePath: failed to read it: $e"
+                unmatched += pickledPath
+                None
+            }
+        }
+      }
+  }
+
+  /** Sources laid out differently from how they were compiled -- unpacked from a sources jar,
+    * which is laid out by package, while TASTy records the path in the library's own build.
+    *
+    * A recorded path is matched to the file under `sourcesRoot` that is its longest tail, on
+    * whole path segments: `core/src/main/scala/com/example/Foo.scala` to
+    * `com/example/Foo.scala`. That holds for recorded paths relative to the build's root and
+    * absolute ones alike.
+    *
+    * A cross-built library can compile two files with the same tail into one artifact --
+    * `jvm/.../Platform.scala` and `shared/.../Platform.scala` in one package -- of which the
+    * sources jar can hold only one. So when several recorded paths claim one file, the file
+    * is checked against each one's classes (see [[Fit]]) and goes to the one it fits best;
+    * the others are reported. A lone claimant is checked too, so a sources jar from a
+    * different release than the binary is reported rather than indexed into nonsense.
+    */
+  private final class ByPathTail(sourcesRoot: Path) extends SourceLocator {
+
+    def locate(
+      groups: List[(String, List[ClassSymbol])],
+      warnings: mutable.ListBuffer[String],
+      unmatched: mutable.ListBuffer[String],
+    )(using Context): List[Located] = {
+      val sources: List[String] = scalaSources(sourcesRoot)
+      val claims: List[(String, List[ClassSymbol], Option[String])] =
+        groups.sortBy(_._1).map { case (pickledPath, classes) =>
+          (pickledPath, classes, longestTail(pickledPath, sources))
+        }
+      claims.foreach {
+        case (pickledPath, _, None) =>
+          warnings += s"skipping $pickledPath: the sources contain no file at the end of its path"
+          unmatched += pickledPath
+        case _ => ()
+      }
+      val byFile: List[(String, List[(String, List[ClassSymbol])])] =
+        claims
+          .collect { case (pickledPath, classes, Some(file)) => (file, (pickledPath, classes)) }
+          .groupBy(_._1)
+          .toList
+          .sortBy(_._1)
+          .map { case (file, claimed) => (file, claimed.map(_._2)) }
+
+      byFile.flatMap { case (file, claimants) =>
+        Try(readSource(sourcesRoot, file)) match {
+          case Success(Some(text)) =>
+            pick(file, text, claimants, warnings, unmatched)
+          case other =>
+            val reason: String = other.fold(e => s"failed to read it: $e", _ => "it vanished")
+            claimants.foreach { case (pickledPath, _) =>
+              warnings += s"skipping $pickledPath: matched $file, but $reason"
+              unmatched += pickledPath
+            }
+            None
+        }
+      }
+    }
+
+    /** The claimant `file` describes, if any, reporting every other one. */
+    private def pick(
+      file: String,
+      text: String,
+      claimants: List[(String, List[ClassSymbol])],
+      warnings: mutable.ListBuffer[String],
+      unmatched: mutable.ListBuffer[String],
+    )(using Context): Option[Located] = {
+      val ranked: List[((String, List[ClassSymbol]), Fit)] =
+        claimants
+          .map { case claimant @ (pickledPath, classes) =>
+            (claimant, Fit.of(pickledPath, classes, text))
+          }
+          .sortBy { case ((pickledPath, _), fit) => (-fit.matched, pickledPath) }
+      val ((bestPath, bestClasses), bestFit) = ranked.head
+      if (bestFit.rejects) {
+        ranked.foreach { case ((pickledPath, _), _) =>
+          warnings += s"skipping $pickledPath: $file in the sources does not match its TASTy"
+          unmatched += pickledPath
+        }
+        None
+      } else {
+        ranked.tail.foreach { case ((pickledPath, _), _) =>
+          warnings += s"skipping $pickledPath: $file in the sources is $bestPath, " +
+            "and the sources hold no other file with that path"
+          unmatched += pickledPath
+        }
+        Some(Located(bestPath, file, text, bestClasses))
+      }
+    }
+  }
+
+  /** How well a source text fits the classes TASTy says were compiled from it.
+    *
+    * `checked` counts the classes whose definition has a recorded position in the file, and
+    * `matched` those whose name is written at that position -- the same check the indexer
+    * makes before giving a definition an occurrence. Top-level definition wrappers
+    * (`Foo$package`) are left out: they are positioned on no name.
+    */
+  private final case class Fit(matched: Int, checked: Int) {
+
+    /** Every class that could be checked was, and none of them is in the text. */
+    def rejects: Boolean = checked > 0 && matched == 0
+  }
+
+  private object Fit {
+
+    def of(pickledPath: String, classes: List[ClassSymbol], text: String)(using Context): Fit =
+      classes.foldLeft(Fit(0, 0)) { (fit, cls) =>
+        // A class whose tree cannot be read is left unchecked rather than failing the file;
+        // the indexer reports it when it gets there.
+        Try(written(cls, pickledPath, text)).toOption.flatten match {
+          case None        => fit
+          case Some(found) => Fit(fit.matched + (if (found) 1 else 0), fit.checked + 1)
+        }
+      }
+
+    /** Whether `cls`'s name is written where TASTy positions it, or `None` if it has no
+      * position in this file to check.
+      */
+    private def written(cls: ClassSymbol, pickledPath: String, text: String)(using
+      Context
+    ): Option[Boolean] =
+      if (cls.name.toString.contains("$package")) None
+      else
+        cls.tree
+          .map(_.pos)
+          .filter(pos => !pos.isUnknown && pos.sourceFile.path == pickledPath)
+          .map { pos =>
+            val name: String = TastyDescriber.sourceName(cls)
+            pos.endOffset <= text.length &&
+            List(pos.pointOffset, pos.startOffset).exists { at =>
+              // A backticked name is positioned on the backtick.
+              spells(text, at, name) || spells(text, at + 1, name)
+            }
+          }
+
+    private def spells(text: String, at: Int, name: String): Boolean =
+      at >= 0 && at + name.length <= text.length && text.regionMatches(at, name, 0, name.length)
+  }
+
+  /** Of `candidates` -- unix-style relative paths -- the longest one `pickledPath` ends
+    * with, on whole path segments.
+    */
+  private[tasty] def longestTail(pickledPath: String, candidates: List[String]): Option[String] = {
+    val recorded: List[String] = segments(pickledPath)
+    candidates
+      .filter(candidate => recorded.endsWith(segments(candidate)))
+      .maxByOption(candidate => segments(candidate).length)
+  }
+
+  private def segments(path: String): List[String] =
+    path.split("[/\\\\]").toList.filter(segment => segment.nonEmpty && segment != ".")
+
+  /** Every `.scala` file under `root`, as unix-style paths relative to it. */
+  private def scalaSources(root: Path): List[String] =
+    if (!Files.isDirectory(root)) Nil
+    else
+      Using.resource(Files.walk(root)) { stream =>
+        stream
+          .iterator()
+          .asScala
+          .filter(path => Files.isRegularFile(path) && path.toString.endsWith(".scala"))
+          .map { path =>
+            val relative: Path = root.relativize(path)
+            (0 until relative.getNameCount).map(relative.getName(_).toString).mkString("/")
+          }
+          .toList
+          .sorted
+      }
 }

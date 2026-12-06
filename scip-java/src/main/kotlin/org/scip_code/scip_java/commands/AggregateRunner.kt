@@ -6,6 +6,7 @@ import org.scip_code.scip_java.ScipJava
 import org.scip_code.scip_java.ScipJavaApp
 import org.scip_code.scip_java.aggregator.ScipAggregator
 import org.scip_code.scip_java.aggregator.ScipAggregatorOptions
+import org.scip_code.scip_java.aggregator.ScipProject
 import org.scip_code.scip_java.buildtools.BuildProjects
 import org.scip_code.scip_java.buildtools.ClasspathEntry
 
@@ -36,10 +37,41 @@ object AggregateRunner {
         // Most preferred first: the earliest project that could own a document does.
         val projects = absoluteTargetroots.distinct().flatMap { BuildProjects.fromTargetroot(it) }
 
+        return aggregate(
+            output = absoluteOutput,
+            targetroots = absoluteTargetroots,
+            sourceroot = sourceroot,
+            packages = packages,
+            projects = projects,
+            app = app,
+            parallel = parallel,
+            emitInverseRelationships = emitInverseRelationships,
+            allowEmptyIndex = allowEmptyIndex,
+            allowExportingGlobalSymbolsFromDirectoryEntries =
+                allowExportingGlobalSymbolsFromDirectoryEntries,
+        )
+    }
+
+    /**
+     * Aggregates with the packages and projects given rather than read from the targetroots, for a
+     * caller that knows them already. Every path must be absolute.
+     */
+    fun aggregate(
+        output: Path,
+        targetroots: List<Path>,
+        sourceroot: Path,
+        packages: List<ClasspathEntry>,
+        projects: List<ScipProject>,
+        app: ScipJavaApp,
+        parallel: Boolean,
+        emitInverseRelationships: Boolean,
+        allowEmptyIndex: Boolean,
+        allowExportingGlobalSymbolsFromDirectoryEntries: Boolean,
+    ): Int {
         val options =
             ScipAggregatorOptions(
-                absoluteTargetroots,
-                absoluteOutput,
+                targetroots,
+                output,
                 sourceroot,
                 app.reporter,
                 ToolInfo.newBuilder().setName("scip-java").setVersion(ScipJava.version).build(),
