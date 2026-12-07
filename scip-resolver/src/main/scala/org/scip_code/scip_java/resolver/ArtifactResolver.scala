@@ -4,16 +4,16 @@ import java.io.File
 import java.nio.file.Path
 import java.{util as ju}
 
-import scala.concurrent.duration.Duration
-import scala.concurrent.{Await, ExecutionContext}
 import scala.jdk.CollectionConverters.*
 import scala.jdk.OptionConverters.*
 import scala.util.control.NonFatal
 
-import coursier.core.Publication
+import coursier.cache.Cache
+import coursier.core.{Publication, Resolution, VariantPublication}
 import coursier.parse.RepositoryParser
-import coursier.util.Task
-import coursier.{Classifier, Dependency, Fetch, Module, ModuleName, Organization, Repository, Resolve}
+import coursier.util.{Artifact, Task}
+import coursier.version.VersionConstraint
+import coursier.{Artifacts, Classifier, Dependency, Fetch, Module, ModuleName, Organization, Repository, Resolve}
 
 /** One jar of a resolved classpath and the coordinates it is published under.
   *
@@ -37,10 +37,20 @@ final class ResolutionFailed(message: String, cause: Throwable) extends Exceptio
 /** Fetches a published artifact's jars from Maven repositories. */
 trait ArtifactResolver {
 
+  /** The artifact's own jar, without resolving its transitive dependencies. */
+  @throws[ResolutionFailed]
+  def binaryJar(groupId: String, artifactId: String, version: String): Path
+
+  /** The artifact's transitive dependencies' jars, versions as resolved. */
+  @throws[ResolutionFailed]
+  def dependencies(groupId: String, artifactId: String, version: String): ju.List[ResolvedJar]
+
   /** The artifact's jar and its transitive dependencies' jars, versions as resolved. */
+  @throws[ResolutionFailed]
   def resolve(groupId: String, artifactId: String, version: String): ResolvedArtifact
 
   /** The artifact's sources jar, or empty when it publishes none. */
+  @throws[ResolutionFailed]
   def sources(groupId: String, artifactId: String, version: String): ju.Optional[Path]
 }
 
@@ -54,6 +64,7 @@ object ArtifactResolver {
     *
     * Throws [[ResolutionFailed]] for a repository it cannot parse.
     */
+  @throws[ResolutionFailed]
   def instance(repositories: ju.List[String], withDefaults: Boolean): ArtifactResolver = {
     val listed: List[Repository] = repositories.asScala.toList.map { input =>
       RepositoryParser
@@ -69,19 +80,63 @@ object ArtifactResolver {
   private final class CoursierResolver private[ArtifactResolver] (repositories: Seq[Repository])
       extends ArtifactResolver {
 
+    def binaryJar(groupId: String, artifactId: String, version: String): Path = {
+      val root: Dependency = nonTransitive(dependency(groupId, artifactId, version))
+      val result: Fetch.Result = runFetch(s"$groupId:$artifactId:$version", fetch(root))
+      val jars: List[(Dependency, Either[VariantPublication, Publication], Path)] =
+        jarEntries(result.detailedArtifacts0)
+      jars
+        .collectFirst { case (dep, pub, path) if isMainArtifact(dep, pub, root) => path }
+        .getOrElse(throw new ResolutionFailed(s"$groupId:$artifactId:$version publishes no jar", null))
+    }
+
+    def dependencies(groupId: String, artifactId: String, version: String): ju.List[ResolvedJar] = {
+      val coordinates: String = s"$groupId:$artifactId:$version"
+      val root: Dependency = dependency(groupId, artifactId, version)
+      val resolution: Resolution = runFetch(coordinates, fetch(root).withMainArtifacts(false)).resolution
+      val depArtifacts: Seq[(Dependency, Either[VariantPublication, Publication], Artifact)] =
+        Artifacts
+          .artifacts0(
+            resolution = resolution,
+            classifiers = Set.empty,
+            attributes = Nil,
+            mainArtifactsOpt = Some(true),
+            artifactTypesOpt = None,
+            classpathOrder = true,
+          )
+          .filterNot { case (dep, pub, _) => isMainArtifact(dep, pub, root) }
+      val cache: Cache[Task] = Cache.default
+      val tasks: Seq[Task[(Dependency, Option[File])]] = depArtifacts.map { case (dep, _, artifact) =>
+        cache.file(artifact).run.flatMap {
+          case Right(file)                  => Task.point((dep, Some(file)))
+          case Left(_) if artifact.optional => Task.point((dep, None))
+          case Left(err)                    => Task.fail(err)
+        }
+      }
+      val fetched: Seq[(Dependency, Option[File])] =
+        try Task.gather.gather(tasks).unsafeRun()(using cache.ec)
+        catch {
+          case NonFatal(e) => throw new ResolutionFailed(s"failed to fetch $coordinates: ${e.getMessage}", e)
+        }
+      val resolved: List[ResolvedJar] = fetched.toList.collect {
+        case (dep, Some(file)) if file.getName.endsWith(".jar") =>
+          toResolvedJar(resolution, dep, file.toPath)
+      }
+      resolved.asJava
+    }
+
     def resolve(groupId: String, artifactId: String, version: String): ResolvedArtifact = {
       val root: Dependency = dependency(groupId, artifactId, version)
-      val jars: List[(Dependency, Path)] =
-        fetched(s"$groupId:$artifactId:$version", fetch(root)).collect {
-          case (dep, _, file) if file.getName.endsWith(".jar") => (dep, file.toPath)
-        }
-      val (own, others) = jars.partition { case (dep, _) => dep.module == root.module }
-      own.headOption match {
-        case None =>
+      val result: Fetch.Result = runFetch(s"$groupId:$artifactId:$version", fetch(root))
+      val jars: List[(Dependency, Either[VariantPublication, Publication], Path)] =
+        jarEntries(result.detailedArtifacts0)
+      val (own, others) = jars.partition { case (dep, pub, _) => isMainArtifact(dep, pub, root) }
+      own match {
+        case Nil =>
           throw new ResolutionFailed(s"$groupId:$artifactId:$version publishes no jar", null)
-        case Some((_, binary)) =>
-          val dependencies: List[ResolvedJar] = others.map { case (dep, path) =>
-            new ResolvedJar(dep.module.organization.value, dep.module.name.value, dep.version, path)
+        case (_, _, binary) :: extraOwn =>
+          val dependencies: List[ResolvedJar] = (extraOwn ++ others).map { case (dep, _, path) =>
+            toResolvedJar(result.resolution, dep, path)
           }
           new ResolvedArtifact(binary, dependencies.asJava)
       }
@@ -89,16 +144,12 @@ object ArtifactResolver {
 
     def sources(groupId: String, artifactId: String, version: String): ju.Optional[Path] = {
       val sourcesOnly: Fetch[Task] =
-        // Excluding `*:*` is coursier's way of fetching one module without its dependencies.
-        fetch(
-          dependency(groupId, artifactId, version)
-            .withExclusions(Set((Organization("*"), ModuleName("*"))))
-        )
+        fetch(nonTransitive(dependency(groupId, artifactId, version)))
           .withClassifiers(Set(Classifier.sources))
           .withMainArtifacts(false)
-      fetched(s"the sources of $groupId:$artifactId:$version", sourcesOnly)
+      runFetch(s"$groupId:$artifactId:$version", sourcesOnly).detailedArtifacts0
         .collectFirst {
-          case (_, publication, file) if publication.classifier == Classifier.sources => file.toPath
+          case (_, Right(publication), _, file) if publication.classifier == Classifier.sources => file.toPath
         }
         .toJava
     }
@@ -106,15 +157,40 @@ object ArtifactResolver {
     private def fetch(root: Dependency): Fetch[Task] =
       Fetch().withRepositories(repositories).addDependencies(root)
 
-    private def fetched(what: String, fetch: Fetch[Task]): List[(Dependency, Publication, File)] =
-      try {
-        val result: Fetch.Result = Await.result(fetch.ioResult.future()(ExecutionContext.global), Duration.Inf)
-        result.detailedArtifacts.toList.map { case (dep, publication, _, file) => (dep, publication, file) }
-      } catch {
+    private def runFetch(what: String, fetch: Fetch[Task]): Fetch.Result =
+      try fetch.runResult()
+      catch {
         case NonFatal(e) => throw new ResolutionFailed(s"failed to fetch $what: ${e.getMessage}", e)
       }
+
+    private def jarEntries(
+      detailed: Seq[(Dependency, Either[VariantPublication, Publication], Artifact, File)]
+    ): List[(Dependency, Either[VariantPublication, Publication], Path)] =
+      detailed.toList.collect {
+        case (dep, pub, _, file) if file.getName.endsWith(".jar") => (dep, pub, file.toPath)
+      }
+
+    private def isMainArtifact(
+      dep: Dependency,
+      pub: Either[VariantPublication, Publication],
+      root: Dependency,
+    ): Boolean =
+      dep.module == root.module && pub.fold(_ => true, _.classifier == Classifier.empty)
+
+    private def toResolvedJar(resolution: Resolution, dep: Dependency, path: Path): ResolvedJar = {
+      val version: String =
+        resolution.projectCache0
+          .get(dep.moduleVersionConstraint)
+          .map { case (_, project) => project.actualVersion0.asString }
+          .getOrElse(dep.versionConstraint.asString)
+      new ResolvedJar(dep.module.organization.value, dep.module.name.value, version, path)
+    }
   }
 
   private def dependency(groupId: String, artifactId: String, version: String): Dependency =
-    Dependency(Module(Organization(groupId), ModuleName(artifactId), Map.empty), version)
+    Dependency(Module(Organization(groupId), ModuleName(artifactId), Map.empty), VersionConstraint(version))
+
+  // Excluding `*:*` is coursier's way of fetching one module without its dependencies.
+  private def nonTransitive(dep: Dependency): Dependency =
+    dep.withExclusions(Set((Organization("*"), ModuleName("*"))))
 }

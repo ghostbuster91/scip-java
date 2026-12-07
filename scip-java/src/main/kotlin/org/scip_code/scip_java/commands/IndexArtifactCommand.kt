@@ -22,6 +22,7 @@ import org.scip_code.scip_java.artifact.MalformedDependencies
 import org.scip_code.scip_java.artifact.MavenCoordinates
 import org.scip_code.scip_java.resolver.ArtifactResolver
 import org.scip_code.scip_java.resolver.ResolutionFailed
+import org.scip_code.scip_java.resolver.ResolvedJar
 
 /**
  * `scip-java index-artifact`: indexes a published artifact from its binary and sources jars, with
@@ -85,7 +86,6 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
     private val defaultRepositories: Boolean by
         option(
                 "--default-repositories",
-                "--no-default-repositories",
                 help =
                     "Whether to resolve from Maven Central and the local Ivy repository (or " +
                         "COURSIER_REPOSITORIES) besides the --repository ones.",
@@ -165,16 +165,7 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
         }
         return try {
             val resolver = ArtifactResolver.instance(repositories, defaultRepositories)
-            val resolved =
-                if (binary is Given && deps != null) null
-                else {
-                    app.info("resolving $coordinates")
-                    resolver.resolve(
-                        coordinates.groupId,
-                        coordinates.artifactId,
-                        coordinates.version,
-                    )
-                }
+            app.info("resolving $coordinates")
             val sourcesJar =
                 (sources as? Given)?.path
                     ?: resolver
@@ -187,23 +178,46 @@ class IndexArtifactCommand : CliktCommand(name = "index-artifact") {
                         )
                         return null
                     }
-            Inputs(
-                binaryJar = (binary as? Given)?.path ?: resolved!!.binaryJar(),
-                sourcesJar = sourcesJar,
-                dependencies =
-                    deps
-                        ?: resolved!!.dependencies().map {
-                            ArtifactDependency(
-                                it.path(),
-                                MavenCoordinates(it.groupId(), it.artifactId(), it.version()),
+            val (resolvedBinary, resolvedDeps) =
+                when {
+                    binary is Given && deps != null -> binary.path to deps
+                    binary is Given ->
+                        binary.path to
+                            resolver
+                                .dependencies(
+                                    coordinates.groupId,
+                                    coordinates.artifactId,
+                                    coordinates.version,
+                                )
+                                .map(::toDependency)
+                    deps != null ->
+                        resolver.binaryJar(
+                            coordinates.groupId,
+                            coordinates.artifactId,
+                            coordinates.version,
+                        ) to deps
+                    else -> {
+                        val resolved =
+                            resolver.resolve(
+                                coordinates.groupId,
+                                coordinates.artifactId,
+                                coordinates.version,
                             )
-                        },
-            )
+                        resolved.binaryJar() to resolved.dependencies().map(::toDependency)
+                    }
+                }
+            Inputs(resolvedBinary, sourcesJar, resolvedDeps)
         } catch (e: ResolutionFailed) {
             app.error(e.message ?: e.toString())
             null
         }
     }
+
+    private fun toDependency(jar: ResolvedJar): ArtifactDependency =
+        ArtifactDependency(
+            jar.path(),
+            MavenCoordinates(jar.groupId(), jar.artifactId(), jar.version()),
+        )
 
     /** A jar given on the command line, or [Missing] when the flag was left out. */
     private sealed interface Jar

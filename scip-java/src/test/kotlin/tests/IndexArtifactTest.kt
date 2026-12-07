@@ -110,6 +110,177 @@ class IndexArtifactTest {
         assertTrue("failed to fetch com.example:missing:1.0" in output, output)
     }
 
+    @Test
+    fun rejectsAnUnparseableRepository() {
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--no-default-repositories",
+                "--repository",
+                "not-a-repository",
+            )
+
+        assertNotEquals(0, exit, output)
+        assertTrue("invalid repository 'not-a-repository'" in output, output)
+    }
+
+    @Test
+    fun failsWhenNoRepositoriesAreConfigured() {
+        val (exit, output) =
+            run("--coordinates", "com.example:app:1.0", "--no-default-repositories")
+
+        assertNotEquals(0, exit, output)
+        assertTrue("no repository to resolve from" in output, output)
+    }
+
+    @Test
+    fun reportsAPomOnlyArtifactThatPublishesNoJar() {
+        val fixture = appWithDependency()
+        val repository = Files.createDirectories(work.resolve("repository"))
+        publish(
+            repository,
+            "app",
+            binary = null,
+            sources = fixture.sources,
+            dependsOn = null,
+            packaging = "pom",
+        )
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertNotEquals(0, exit, output)
+        assertTrue("com.example:app:1.0 publishes no jar" in output, output)
+    }
+
+    @Test
+    fun resolvesOnlyTheBinaryJarWhenDependenciesAndSourcesAreGiven() {
+        val fixture = appWithDependency()
+        val repository = Files.createDirectories(work.resolve("repository"))
+        // `missing-dep` is not in the repository: resolving only the binary jar must not fetch it.
+        publish(repository, "app", fixture.binary, sources = null, dependsOn = "missing-dep")
+        val deps = work.resolve("deps.txt")
+        Files.writeString(deps, "com.example\tdep\t1.0\t${fixture.dep}\n")
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--sources-jar",
+                fixture.sources.toString(),
+                "--dependencies",
+                deps.toString(),
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertTrue("resolving com.example:app:1.0" in output, output)
+        assertAttributed(exit, output)
+    }
+
+    @Test
+    fun resolvesOnlyDependenciesWhenBinaryAndSourcesAreGiven() {
+        val fixture = appWithDependency()
+        val repository = Files.createDirectories(work.resolve("repository"))
+        publish(repository, "dep", fixture.dep, sources = null, dependsOn = null)
+        // `app` publishes no jar of its own: resolving only dependencies must not require one.
+        publish(
+            repository,
+            "app",
+            binary = null,
+            sources = null,
+            dependsOn = "dep",
+            packaging = "pom",
+        )
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--binary-jar",
+                fixture.binary.toString(),
+                "--sources-jar",
+                fixture.sources.toString(),
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertTrue("resolving com.example:app:1.0" in output, output)
+        assertAttributed(exit, output)
+    }
+
+    @Test
+    fun resolvesOnlySourcesWhenBinaryAndDependenciesAreGiven() {
+        val fixture = appWithDependency()
+        val repository = Files.createDirectories(work.resolve("repository"))
+        publish(
+            repository,
+            "app",
+            binary = null,
+            sources = fixture.sources,
+            dependsOn = "missing-dep",
+            packaging = "pom",
+        )
+        val deps = work.resolve("deps.txt")
+        Files.writeString(deps, "com.example\tdep\t1.0\t${fixture.dep}\n")
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--binary-jar",
+                fixture.binary.toString(),
+                "--dependencies",
+                deps.toString(),
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertTrue("resolving com.example:app:1.0" in output, output)
+        assertAttributed(exit, output)
+    }
+
+    @Test
+    fun resolvesVersionRangesToConcreteDependencyVersions() {
+        val fixture = appWithDependency()
+        val repository = Files.createDirectories(work.resolve("repository"))
+        publish(repository, "dep", fixture.dep, sources = null, dependsOn = null, version = "1.2")
+        Files.writeString(
+            repository.resolve("com/example/dep/maven-metadata.xml"),
+            "<metadata><groupId>com.example</groupId><artifactId>dep</artifactId>" +
+                "<versioning><versions><version>1.2</version></versions></versioning></metadata>\n",
+        )
+        publish(
+            repository,
+            "app",
+            fixture.binary,
+            fixture.sources,
+            dependsOn = "dep",
+            dependencyVersion = "[1.0,2.0)",
+        )
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--no-default-repositories",
+                "--repository",
+                repository.toUri().toString(),
+            )
+
+        assertAttributed(exit, output, expectedDepVersion = "1.2")
+    }
+
     private class Fixture(val dep: Path, val binary: Path, val sources: Path)
 
     /** `com.example:app`, whose one class calls into `com.example:dep`. */
@@ -142,7 +313,7 @@ class IndexArtifactTest {
         return Fixture(dep, binary, sources)
     }
 
-    private fun assertAttributed(exit: Int, output: String) {
+    private fun assertAttributed(exit: Int, output: String, expectedDepVersion: String = "1.0") {
         assertEquals(0, exit, output)
         assertTrue(output.contains("indexed 1 document(s) of com.example:app:1.0"), output)
         val index = Index.parseFrom(Files.readAllBytes(work.resolve("index.scip")))
@@ -156,32 +327,38 @@ class IndexArtifactTest {
             symbols.toString(),
         )
         assertTrue(
-            "scip-java maven maven/com.example/dep 1.0 com/example/dep/Greeting#" in symbols,
+            "scip-java maven maven/com.example/dep $expectedDepVersion com/example/dep/Greeting#" in
+                symbols,
             symbols.toString(),
         )
     }
 
-    /** Lays `com.example:<artifact>:1.0` out in a Maven repository, with a POM. */
+    /** Lays `com.example:<artifact>:<version>` out in a Maven repository, with a POM. */
     private fun publish(
         repository: Path,
         artifact: String,
-        binary: Path,
+        binary: Path?,
         sources: Path?,
         dependsOn: String?,
+        version: String = "1.0",
+        dependencyVersion: String = "1.0",
+        packaging: String? = null,
     ) {
-        val dir = Files.createDirectories(repository.resolve("com/example/$artifact/1.0"))
-        Files.copy(binary, dir.resolve("$artifact-1.0.jar"))
-        if (sources != null) Files.copy(sources, dir.resolve("$artifact-1.0-sources.jar"))
+        val dir = Files.createDirectories(repository.resolve("com/example/$artifact/$version"))
+        if (binary != null) Files.copy(binary, dir.resolve("$artifact-$version.jar"))
+        if (sources != null) Files.copy(sources, dir.resolve("$artifact-$version-sources.jar"))
+        val packagingTag = if (packaging == null) "" else "<packaging>$packaging</packaging>"
         val dependency =
             if (dependsOn == null) ""
             else
                 "<dependencies><dependency><groupId>com.example</groupId>" +
-                    "<artifactId>$dependsOn</artifactId><version>1.0</version></dependency>" +
-                    "</dependencies>"
+                    "<artifactId>$dependsOn</artifactId><version>$dependencyVersion</version>" +
+                    "</dependency></dependencies>"
         Files.writeString(
-            dir.resolve("$artifact-1.0.pom"),
+            dir.resolve("$artifact-$version.pom"),
             "<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId>" +
-                "<artifactId>$artifact</artifactId><version>1.0</version>$dependency</project>\n",
+                "<artifactId>$artifact</artifactId><version>$version</version>" +
+                "$packagingTag$dependency</project>\n",
         )
     }
 
