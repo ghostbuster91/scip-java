@@ -72,11 +72,14 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
      * Scala 3, then SemanticDB for whatever TASTy did not cover -- Scala 2 sources, and any whose
      * TASTy this build of scip-java is too old to read.
      *
-     * Projects are converted most preferred first (see [rankProjects]), and every source a project
-     * converted is skipped by the projects after it. A shard path is a function of the source path
-     * alone, so when cross-built projects compile one shared source directory only one of them can
-     * describe it; this makes that the project on the build's default Scala version rather than
-     * whichever happened to be converted last.
+     * Projects are converted most preferred first (see [rankProjects]). A shard path is a function
+     * of the source path alone, so when cross-built projects compile one shared source directory
+     * only one of them can write its shard; this makes that the JVM project on the build's default
+     * Scala version rather than whichever happened to be converted last. Every project after it
+     * that compiles the source too describes it again, from its own compilation, in a shard variant
+     * ([ScipShardPaths.VARIANTS_ROOT]). The aggregator merges the variants into the source's one
+     * document, which then carries the symbols of every build: a consumer of the Scala.js artifact
+     * finds its definitions as exactly as a consumer of the JVM one.
      *
      * Each project's shards are recorded in `<key>.shards.txt`, and the ranking in `projects.txt`,
      * so the aggregator attributes each document against the classpath of the project that wrote
@@ -91,12 +94,19 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
         val semanticdb = Conversions("SemanticDB")
         for (key in ordered) {
             val shards = mutableListOf<Path>()
-            convertTasty(key, covered)?.let { result ->
+            // What earlier projects described, which this one describes again where it
+            // compiles it too; and what this project's own TASTy covered, which is not
+            // SemanticDB's to convert a second time.
+            val elsewhere = covered.toSet()
+            val byTasty = mutableSetOf<String>()
+            convertTasty(key, elsewhere)?.let { result ->
                 tasty.add(result.shardsWritten(), result.warnings())
                 covered += result.coveredSources()
+                byTasty += result.coveredSources()
+                byTasty += result.variantSources()
                 shards += result.writtenShards()
             }
-            convertSemanticdb(key, covered)?.let { result ->
+            convertSemanticdb(key, byTasty, elsewhere - byTasty)?.let { result ->
                 semanticdb.add(result.shardsWritten, result.warnings)
                 covered += result.coveredSources
                 shards += result.writtenShards
@@ -138,9 +148,14 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
 
     /**
      * Converts the SemanticDB files of one project, read from the `<key>.semanticdb-roots.txt` the
-     * injected sbt plugin wrote for it, skipping sources an earlier conversion covered.
+     * injected sbt plugin wrote for it, skipping the sources its TASTy covered and describing again
+     * the ones another project wrote a shard for.
      */
-    private fun convertSemanticdb(key: String, covered: Set<String>): SemanticdbToScip.Result? {
+    private fun convertSemanticdb(
+        key: String,
+        covered: Set<String>,
+        describedElsewhere: Set<String>,
+    ): SemanticdbToScip.Result? {
         val roots =
             readReportedPath("$key.semanticdb-roots.txt")
                 .filter { Files.isDirectory(it) }
@@ -148,6 +163,7 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
         if (roots.isEmpty()) return null
         return SemanticdbToScip(index.workingDirectory, targetroot())
             .skipping(covered)
+            .describingAgain(describedElsewhere, key)
             .convert(roots)
     }
 
@@ -180,7 +196,8 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
     }
 
     /**
-     * Converts the TASTy of one project, skipping sources an earlier conversion covered.
+     * Converts the TASTy of one project, describing again, as shard variants, the sources an
+     * earlier project wrote a shard for.
      *
      * Converted one sbt project at a time, each with its own classpath, rather than merging every
      * subproject's classpath into one `TastyToScip.convert` call: a merged classpath holds every
@@ -189,7 +206,7 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
      * subprojects depend on different versions of the same library, only one version's classfiles
      * can occupy one merged classpath, and the other subproject resolves against the wrong one.
      */
-    private fun convertTasty(key: String, covered: Set<String>): TastyToScip.Result? {
+    private fun convertTasty(key: String, describedElsewhere: Set<String>): TastyToScip.Result? {
         // The class directories and the compile classpath both come from `<key>.tasty-roots.txt`
         // and `<key>.tasty-classpath.txt`, which the injected sbt plugin writes one pair of per
         // project. The classpath is needed because TASTy leaves the types of most subexpressions
@@ -210,7 +227,8 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
             classDirs,
             classpath,
             key,
-            covered.toSet(),
+            emptySet(),
+            describedElsewhere,
         )
     }
 

@@ -16,6 +16,8 @@ import kotlin.test.fail
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.scip_code.scip.Index
+import org.scip_code.scip.SymbolRole
 import org.scip_code.scip_java.CliEnvironment
 import org.scip_code.scip_java.ScipJavaApp
 import org.scip_code.scip_java.buildtools.ClasspathEntry
@@ -129,6 +131,12 @@ abstract class BuildToolHarness {
          * between a pair's two names shown as a space. `null` leaves them unchecked.
          */
         expectedAliases: String? = null,
+        /**
+         * What the index is expected to say about the symbols whose string ends with a key: the
+         * documents that define it and the documents that only reference it, sorted, as `defined in
+         * <paths>; referenced in <paths>`.
+         */
+        expectedSymbols: Map<String, String> = emptyMap(),
     ): DynamicTest =
         dynamicTest(name) {
             // Some build tools cap the JDK they support; skip rather than fail
@@ -200,6 +208,30 @@ abstract class BuildToolHarness {
                             .distinct()
                             .joinToString("\n")
                     assertNoDiff(obtained, expectedPackages)
+                }
+
+                if (expectedSymbols.isNotEmpty()) {
+                    // The aggregated index is a sequence of `Index` messages, which protobuf
+                    // reads back as one with their documents concatenated.
+                    val index =
+                        Index.parseFrom(Files.readAllBytes(workingDirectory.resolve("index.scip")))
+                    expectedSymbols.forEach { (suffix, expected) ->
+                        val defined = sortedSetOf<String>()
+                        val referenced = sortedSetOf<String>()
+                        for (document in index.documentsList) {
+                            for (occurrence in document.occurrencesList) {
+                                if (!occurrence.symbol.endsWith(suffix)) continue
+                                val isDefinition =
+                                    occurrence.symbolRoles and SymbolRole.Definition_VALUE != 0
+                                (if (isDefinition) defined else referenced) += document.relativePath
+                            }
+                        }
+                        assertNoDiff(
+                            "defined in ${defined.joinToString()}; " +
+                                "referenced in ${(referenced - defined).joinToString()}",
+                            expected,
+                        )
+                    }
                 }
 
                 if (expectedAliases != null) {

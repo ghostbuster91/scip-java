@@ -57,7 +57,8 @@ public final class SemanticdbToScip {
       int shardsWritten,
       List<String> warnings,
       Set<String> coveredSources,
-      List<Path> writtenShards) {}
+      List<Path> writtenShards,
+      Set<String> variantSources) {}
 
   private static final PathMatcher SEMANTICDB_PATTERN =
       FileSystems.getDefault().getPathMatcher("glob:**.semanticdb");
@@ -80,6 +81,15 @@ public final class SemanticdbToScip {
    */
   private Set<String> alreadyCovered = Set.of();
 
+  /**
+   * Source paths another project already wrote a shard for and this one describes again, as a shard
+   * variant under {@link #variantsOf}; see {@link #describingAgain}.
+   */
+  private Set<String> describedElsewhere = Set.of();
+
+  private String variantsOf = "";
+  private final Set<String> variantSources = new LinkedHashSet<>();
+
   private final List<String> warnings = new ArrayList<>();
   private final List<String> unformattableSignatures = new ArrayList<>();
   private final Set<String> unparseableSymbols = new LinkedHashSet<>();
@@ -101,6 +111,18 @@ public final class SemanticdbToScip {
    */
   public SemanticdbToScip skipping(Set<String> coveredSources) {
     this.alreadyCovered = Set.copyOf(coveredSources);
+    return this;
+  }
+
+  /**
+   * Declares source paths another project already wrote a shard for, which this one compiles too
+   * and describes again: each gets a shard variant under {@code project} ({@link
+   * ScipShardPaths#variantShardPathForRelativeSource}), which the aggregator merges into the
+   * source's document. A path that is also among {@link #skipping} is skipped.
+   */
+  public SemanticdbToScip describingAgain(Set<String> sources, String project) {
+    this.describedElsewhere = Set.copyOf(sources);
+    this.variantsOf = project;
     return this;
   }
 
@@ -134,7 +156,8 @@ public final class SemanticdbToScip {
         shardsWritten,
         List.copyOf(warnings),
         Set.copyOf(coveredSources),
-        List.copyOf(writtenShards));
+        List.copyOf(writtenShards),
+        Set.copyOf(variantSources));
   }
 
   private List<Path> findSemanticdbFiles(Path root) {
@@ -205,10 +228,19 @@ public final class SemanticdbToScip {
       // the index, so there is nothing useful to emit for it.
       return;
     }
-    ScipShardWriter.writeShard(shardPath.get(), buildDocument(doc, absolutePath));
+    // A source another project already described gets a variant beside that shard, never in
+    // its place.
+    boolean again = describedElsewhere.contains(relativePath);
+    Path shard =
+        again
+            ? ScipShardPaths.variantShardPathForRelativeSource(
+                targetroot, variantsOf, Paths.get(relativePath))
+            : shardPath.get();
+    ScipShardWriter.writeShard(shard, buildDocument(doc, absolutePath));
     shardsWritten++;
-    coveredSources.add(relativePath);
-    writtenShards.add(shardPath.get());
+    if (again) variantSources.add(relativePath);
+    else coveredSources.add(relativePath);
+    writtenShards.add(shard);
   }
 
   private Document buildDocument(ScipTextDocument doc, Path absolutePath) {

@@ -38,6 +38,51 @@ public final class ScipShardPaths {
   }
 
   /**
+   * Subdirectory of the target root that holds shard variants: a source several projects compile (a
+   * cross-project's sources shared between platforms, a directory two Scala versions build) is
+   * described once by the project converted first, under {@link #SCIP_ROOT}, and once more by each
+   * other project, here, under that project's name. The aggregator merges a source's variants into
+   * its one document, so that it carries the symbols of every build.
+   */
+  public static final String VARIANTS_ROOT = "META-INF/scip-variants";
+
+  /**
+   * Returns the shard path for another project's description of a source that already has a shard:
+   * the path {@link #shardPathForRelativeSource} gives it, under {@code project}'s directory of
+   * {@link #VARIANTS_ROOT}.
+   */
+  public static Path variantShardPathForRelativeSource(
+      Path targetRoot, String project, Path relativeSourcePath) {
+    String filename = relativeSourcePath.getFileName().toString() + ".scip";
+    return targetRoot
+        .resolve("META-INF")
+        .resolve("scip-variants")
+        .resolve(project)
+        .resolve(relativeSourcePath)
+        .resolveSibling(filename);
+  }
+
+  /**
+   * The shard {@code shard} is a variant of, whether or not that one exists; empty when {@code
+   * shard} is not a variant under {@code targetRoot}.
+   */
+  public static Optional<Path> primaryOfVariant(Path targetRoot, Path shard) {
+    Path variants = targetRoot.resolve("META-INF").resolve("scip-variants").normalize();
+    Path normalized = shard.toAbsolutePath().normalize();
+    Path root = variants.toAbsolutePath().normalize();
+    if (!normalized.startsWith(root)) return Optional.empty();
+    Path relative = root.relativize(normalized);
+    if (relative.getNameCount() < 2) return Optional.empty();
+    return Optional.of(
+        targetRoot
+            .resolve("META-INF")
+            .resolve("scip")
+            .resolve(relative.subpath(1, relative.getNameCount()))
+            .toAbsolutePath()
+            .normalize());
+  }
+
+  /**
    * Returns the on-disk {@code .scip} shard path for a source file expressed as a path relative to
    * the source root.
    */

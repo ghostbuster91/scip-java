@@ -15,8 +15,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
@@ -31,6 +33,7 @@ import org.scip_code.scip.Relationship;
 import org.scip_code.scip.SymbolInformation;
 import org.scip_code.scip.TextEncoding;
 import org.scip_code.scip.ToolInfo;
+import org.scip_code.scip_java.shared.ScipShardPaths;
 import org.scip_code.scip_java.shared.ScipSymbols;
 
 /**
@@ -42,6 +45,9 @@ import org.scip_code.scip_java.shared.ScipSymbols;
  *   <li>resolves each shard's bare-descriptor symbols to fully-qualified SCIP symbols using a
  *       {@link PackageTable}, against the classpath of the project {@link ProjectOwners} finds owns
  *       the document,
+ *   <li>merges into a source's document the shard variants other projects wrote for it ({@link
+ *       ScipShardPaths#VARIANTS_ROOT}), each qualified against its own project, so that a source
+ *       several builds share carries the symbols of every one of them,
  *   <li>optionally adds inverse-reference relationships across documents, and
  *   <li>emits a single {@link Index} with leading {@link Metadata}.
  * </ul>
@@ -70,8 +76,12 @@ public class ScipAggregator {
     PackageTable packages = new PackageTable(options);
     ProjectOwners owners = new ProjectOwners(options.projects());
     Rewriters rewriter = new Rewriters(packages, owners);
-    List<Path> shards = findShards();
-    Collections.sort(shards);
+    List<Path> found = findShards();
+    Collections.sort(found);
+    Map<Path, List<Path>> variants = variantsByShard(found);
+    Set<Path> merged = new HashSet<>();
+    variants.values().forEach(merged::addAll);
+    List<Path> shards = found.stream().filter(shard -> !merged.contains(shard)).toList();
     if (options.reporter().hasErrors()) return;
     if (shards.isEmpty() && !options.allowEmptyIndex()) {
       options
@@ -93,7 +103,13 @@ public class ScipAggregator {
     shardStream(shards)
         .forEach(
             shard ->
-                processShard(shard, rewriter, inverseReferences, definedSymbols, externalSymbols));
+                processShard(
+                    shard,
+                    variants.getOrDefault(shard, List.of()),
+                    rewriter,
+                    inverseReferences,
+                    definedSymbols,
+                    externalSymbols));
     // Emit external symbols only once all document shards have been walked: per-project front-ends
     // (such as per-subproject TASTy conversion) each describe the symbols referenced outside their
     // own project, which both duplicates common dependencies across subprojects and describes
@@ -173,6 +189,36 @@ public class ScipAggregator {
     return shards;
   }
 
+  /**
+   * The shard variants of each shard that is processed: other projects' descriptions of a source
+   * that already has a shard. A variant whose shard is missing (the first project's conversion of
+   * that source wrote nothing) stands in for it, and takes the remaining variants.
+   */
+  private Map<Path, List<Path>> variantsByShard(List<Path> shards) {
+    Set<Path> present = new HashSet<>();
+    for (Path shard : shards) present.add(shard.toAbsolutePath().normalize());
+    Map<Path, List<Path>> byPrimary = new HashMap<>();
+    for (Path shard : shards) {
+      for (Path root : options.targetroots()) {
+        Optional<Path> primary = ScipShardPaths.primaryOfVariant(root, shard);
+        if (primary.isPresent()) {
+          byPrimary.computeIfAbsent(primary.get(), k -> new ArrayList<>()).add(shard);
+          break;
+        }
+      }
+    }
+    Map<Path, List<Path>> result = new HashMap<>();
+    for (Path shard : shards) {
+      List<Path> variants = byPrimary.remove(shard.toAbsolutePath().normalize());
+      if (variants != null) result.put(shard, variants);
+    }
+    // What is left has no shard to merge into.
+    for (List<Path> orphans : byPrimary.values()) {
+      result.put(orphans.get(0), orphans.subList(1, orphans.size()));
+    }
+    return result;
+  }
+
   private Index metadataIndex() {
     return Index.newBuilder()
         .setMetadata(
@@ -190,6 +236,7 @@ public class ScipAggregator {
 
   private void processShard(
       Path shardPath,
+      List<Path> variants,
       Rewriters rewriters,
       Map<String, List<String>> inverseReferences,
       Set<String> definedSymbols,
@@ -198,6 +245,18 @@ public class ScipAggregator {
       for (Document document : shard.getDocumentsList()) {
         SymbolRewriter rewriter = rewriters.forDocument(shardPath, document);
         Document rewritten = rewriteDocument(document, rewriter, inverseReferences);
+        for (Path variantPath : variants) {
+          for (Index variant : readShard(variantPath)) {
+            for (Document other : variant.getDocumentsList()) {
+              if (!other.getRelativePath().equals(document.getRelativePath())) continue;
+              rewritten =
+                  withVariant(
+                      rewritten,
+                      rewriteDocument(
+                          other, rewriters.forDocument(variantPath, other), inverseReferences));
+            }
+          }
+        }
         for (SymbolInformation info : rewritten.getSymbolsList()) {
           if (!info.getSymbol().isEmpty() && ScipSymbols.isGlobal(info.getSymbol())) {
             definedSymbols.add(info.getSymbol());
@@ -215,6 +274,37 @@ public class ScipAggregator {
         externalSymbols.putIfAbsent(info.getSymbol(), info);
       }
     }
+  }
+
+  /**
+   * {@code document} with what another project's description of the same source adds: the
+   * occurrences and symbols that differ once each is qualified against its own project. A reference
+   * to the module's own class is one symbol under the JVM artifact's package and another under the
+   * Scala.js one's, at the same range, and both stay.
+   *
+   * <p>The variant's {@code local} symbols are left out. They are numbered per document and per
+   * conversion, the document already has its own for every local of the source, and a second set
+   * would either collide with those or say the same thing again.
+   */
+  private static Document withVariant(Document document, Document variant) {
+    Document.Builder out = Document.newBuilder(document);
+    Set<Occurrence> occurrences = new HashSet<>(document.getOccurrencesList());
+    for (Occurrence occurrence : variant.getOccurrencesList()) {
+      if (!ScipSymbols.isGlobal(occurrence.getSymbol())) continue;
+      if (occurrences.add(occurrence)) out.addOccurrences(occurrence);
+    }
+    Set<String> described = new HashSet<>();
+    for (SymbolInformation info : document.getSymbolsList()) described.add(info.getSymbol());
+    for (SymbolInformation info : variant.getSymbolsList()) {
+      if (!ScipSymbols.isGlobal(info.getSymbol()) || !described.add(info.getSymbol())) continue;
+      SymbolInformation.Builder kept = SymbolInformation.newBuilder(info).clearRelationships();
+      if (!ScipSymbols.isGlobal(info.getEnclosingSymbol())) kept.clearEnclosingSymbol();
+      for (Relationship relationship : info.getRelationshipsList()) {
+        if (ScipSymbols.isGlobal(relationship.getSymbol())) kept.addRelationships(relationship);
+      }
+      out.addSymbols(kept);
+    }
+    return out.build();
   }
 
   private List<SymbolInformation> rewriteExternalSymbols(Index shard, SymbolRewriter rewriter) {

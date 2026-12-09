@@ -5,6 +5,14 @@ import org.junit.jupiter.api.TestFactory
 
 class SbtBuildToolTest : BuildToolHarness() {
 
+    private companion object {
+        /**
+         * The shared source's shard and its variant, the Scala.js project's own source, the front
+         * end's, and an external-symbols shard for each conversion that referenced the JDK.
+         */
+        const val CROSS_PLATFORM_SHARDS = 7
+    }
+
     @TestFactory
     fun tests(): List<DynamicTest> =
         listOf(
@@ -124,6 +132,32 @@ class SbtBuildToolTest : BuildToolHarness() {
                     |maven/org.scip-code/lib_2.13 maven/org.scip-code/lib_3
                     |maven/org.scip-code/lib_2.13 maven/org.scip-code/lib_native0.5_3
                     |maven/org.scip-code/lib_3 maven/org.scip-code/lib_native0.5_3
+                    |"""
+                        .trimMargin(),
+            ),
+            checkBuild(
+                // A module built for two platforms, sharing a source, and a module of the
+                // second platform only that uses it. The shared source is described once for
+                // each platform, from that platform's own compilation, and the two are one
+                // document: its class is defined under both artifacts' packages, so the
+                // other platform's consumer finds its definition under the name it wrote.
+                "cross-platform",
+                fixture = "sbt/cross-platform",
+                expectedScipFiles = CROSS_PLATFORM_SHARDS,
+                requiresCommand = "sbt",
+                expectedSymbols =
+                    mapOf(
+                        "maven/org.scip-code/lib_3 1.0-SNAPSHOT com/Shared#" to
+                            "defined in shared/src/main/scala/com/Shared.scala; referenced in ",
+                        "maven/org.scip-code/lib_sjs1_3 1.0-SNAPSHOT com/Shared#" to
+                            "defined in shared/src/main/scala/com/Shared.scala; referenced in " +
+                                "front/src/main/scala/com/Front.scala, js/src/main/scala/com/OnlyJs.scala",
+                        "maven/org.scip-code/lib_sjs1_3 1.0-SNAPSHOT com/OnlyJs#" to
+                            "defined in js/src/main/scala/com/OnlyJs.scala; referenced in ",
+                    ),
+                expectedAliases =
+                    """
+                    |maven/org.scip-code/lib_3 maven/org.scip-code/lib_sjs1_3
                     |"""
                         .trimMargin(),
             ),

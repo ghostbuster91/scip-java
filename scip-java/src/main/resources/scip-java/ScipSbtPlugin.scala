@@ -32,15 +32,17 @@
 //      Java source -- the one whose class directory holds its classes -- so that
 //      source is attributed against that project's classpath. The second decides
 //      which project describes a source that several cross-built projects
-//      compile: a JVM one before a Scala.js or Scala Native one, and among those
-//      the one on the build's default Scala version.
+//      compile first: a JVM one before a Scala.js or Scala Native one, and among
+//      those the one on the build's default Scala version. The others describe
+//      it again, and the index's document for it carries the symbols of each.
 //   6. Writes the other names every project's package is published under to a
 //      `*.aliases.txt` file: its artifact at the other Scala versions it is
 //      cross-built for, and the artifacts of the projects that build the same
-//      module for another platform or Scala version. A source they share is
-//      described by one of them, and a consumer of another names a package
-//      nothing defines. scip-java itself does not read the file: it is for
-//      whatever uploads the index, to join the names.
+//      module for another platform or Scala version. A build that is not
+//      indexed (a Scala version `scipCompileAll` was not run at) is a name
+//      nothing defines, which a consumer may still carry. scip-java itself does
+//      not read the file: it is for whatever uploads the index, to join the
+//      names.
 //
 // Both paths arrive as the `scip.javaHome` and `scip.targetroot` system
 // properties. Each is optional: without them the plugin is a no-op, which keeps
@@ -106,8 +108,9 @@ object ScipSbtPlugin extends AutoPlugin {
    * Such a project is indexed like any other. It may be a module of its own (a browser front end),
    * and its references to the libraries it uses are then found nowhere else. Or it is the other
    * platform of a cross-project, which shares most of its sources with the JVM one: a shard is
-   * named by its source's path, so one project describes a shared source, and `scip-java` makes
-   * that the JVM one (`*.scala-version.txt`). What the platform project adds is its own sources.
+   * named by its source's path, so the JVM project writes a shared source's shard
+   * (`*.scala-version.txt`), and the platform project describes it again in a variant, which
+   * `scip-java` merges in. The source's document then defines each class under both artifacts.
    */
   private val nonJvmPlatformPlugins = Map(
     "org.scalajs.sbtplugin.ScalaJSPlugin" -> "sjs1",
@@ -308,7 +311,7 @@ object ScipSbtPlugin extends AutoPlugin {
    *   - this project's artifact at every version in `crossScalaVersions`;
    *   - the artifacts of every other project of the build with this project's organization and
    *     module name: its Scala.js or Scala Native platform, and a row built at another Scala
-   *     version. The sources they share are described by one of them only.
+   *     version.
    *
    * A pair is written smaller name first, so that two projects that are each other's build write
    * the same line. A project published under one name writes none.

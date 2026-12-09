@@ -53,6 +53,10 @@ object TastyToScip {
       * matched to it. Each also has a warning saying why.
       */
     val unmatchedSources: ju.List[String],
+    /** The sources this call described again, as shard variants: ones another project had
+      * already written a shard for. Their shards are among `writtenShards`.
+      */
+    val variantSources: ju.Set[String],
   )
 
   /** Indexes every Scala 3 class found in `classDirs`.
@@ -79,6 +83,24 @@ object TastyToScip {
     shardDiscriminator: String,
     skipping: ju.Set[String],
   ): Result =
+    convert(sourceRoot, targetRoot, classDirs, classpath, shardDiscriminator, skipping, ju.Set.of())
+
+  /** [[convert]], describing again the sources of `describedElsewhere`: paths another project
+    * already wrote a shard for, which this project compiles too. Each gets a shard variant
+    * under `shardDiscriminator` (`ScipShardPaths.variantShardPathForRelativeSource`), read
+    * from this project's own TASTy, which the aggregator merges into the source's document.
+    * So a source two builds share carries the symbols of both, each qualified against its own
+    * project's classpath.
+    */
+  def convert(
+    sourceRoot: Path,
+    targetRoot: Path,
+    classDirs: ju.List[Path],
+    classpath: ju.List[Path],
+    shardDiscriminator: String,
+    skipping: ju.Set[String],
+    describedElsewhere: ju.Set[String],
+  ): Result =
     run(
       targetRoot,
       classDirs,
@@ -86,6 +108,7 @@ object TastyToScip {
       shardDiscriminator,
       new UnderSourceRoot(sourceRoot, skipping.asScala.toSet),
       "TASTy indexing failed, leaving Scala sources to SemanticDB",
+      describedElsewhere.asScala.toSet,
     )
 
   /** [[convert]] for a caller converting a single project, which has nothing to skip. */
@@ -122,6 +145,7 @@ object TastyToScip {
       "",
       new ByPathTail(sourcesRoot),
       "TASTy indexing failed",
+      Set.empty,
     )
 
   private def run(
@@ -131,9 +155,11 @@ object TastyToScip {
     shardDiscriminator: String,
     locator: SourceLocator,
     failure: String,
+    describedElsewhere: Set[String],
   ): Result = {
     val warnings = mutable.ListBuffer.empty[String]
     val covered = mutable.LinkedHashSet.empty[String]
+    val variants = mutable.LinkedHashSet.empty[String]
     val shards = mutable.ListBuffer.empty[Path]
     val unmatched = mutable.ListBuffer.empty[String]
 
@@ -149,6 +175,8 @@ object TastyToScip {
           covered,
           shards,
           unmatched,
+          describedElsewhere,
+          variants,
         )
       catch {
         // Reading the classpath and initializing the context can both fail -- an unreadable
@@ -174,6 +202,7 @@ object TastyToScip {
       covered.asJava,
       shards.toList.asJava,
       unmatched.toList.asJava,
+      variants.asJava,
     )
   }
 
@@ -187,6 +216,8 @@ object TastyToScip {
     covered: mutable.LinkedHashSet[String],
     shards: mutable.ListBuffer[Path],
     unmatched: mutable.ListBuffer[String],
+    describedElsewhere: Set[String],
+    variants: mutable.LinkedHashSet[String],
   ): Int = {
     var written: Int = 0
     val defined = mutable.HashSet.empty[String]
@@ -212,11 +243,20 @@ object TastyToScip {
           referenced.getOrElseUpdate(symbol, sym)
         }
         if (document.getOccurrencesCount > 0) {
+          // A source another project already described gets a variant beside that shard,
+          // never in its place.
+          val again: Boolean = describedElsewhere.contains(relativePath)
           val shard: Path =
-            ScipShardPaths.shardPathForRelativeSource(targetRoot, Path.of(relativePath))
+            if (again)
+              ScipShardPaths.variantShardPathForRelativeSource(
+                targetRoot,
+                shardDiscriminator,
+                Path.of(relativePath),
+              )
+            else ScipShardPaths.shardPathForRelativeSource(targetRoot, Path.of(relativePath))
           Files.createDirectories(shard.getParent)
           ScipShardWriter.writeShard(shard, document)
-          covered += relativePath
+          if (again) variants += relativePath else covered += relativePath
           shards += shard
           written += 1
         }
