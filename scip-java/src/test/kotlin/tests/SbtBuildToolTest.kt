@@ -110,6 +110,23 @@ class SbtBuildToolTest : BuildToolHarness() {
                     |"""
                         .trimMargin(),
             ),
+            checkBuild(
+                // One library, published under three names: its own at two Scala versions,
+                // and a second project that builds the same module for another platform.
+                // The index is of one build; the file says which names are that package.
+                "aliases",
+                fixture = "sbt/aliases",
+                // The library's one source, and the consumer's.
+                expectedScipFiles = 2,
+                requiresCommand = "sbt",
+                expectedAliases =
+                    """
+                    |maven/org.scip-code/lib_2.13 maven/org.scip-code/lib_3
+                    |maven/org.scip-code/lib_2.13 maven/org.scip-code/lib_native0.5_3
+                    |maven/org.scip-code/lib_3 maven/org.scip-code/lib_native0.5_3
+                    |"""
+                        .trimMargin(),
+            ),
             checkErrorOutput(
                 "unsupported-version",
                 listOf("index"),

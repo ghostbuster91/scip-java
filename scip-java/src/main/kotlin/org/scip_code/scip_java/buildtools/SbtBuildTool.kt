@@ -215,15 +215,17 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
     }
 
     /**
-     * Each project's Scala version and the build's default, from the `<key>.scala-version.txt`
-     * files the injected sbt plugin wrote: the project's version on the first line, the build's on
-     * the second.
+     * Each project's Scala version, the build's default and the project's platform, from the
+     * `<key>.scala-version.txt` files the injected sbt plugin wrote, one to a line in that order. A
+     * file without the third line is a JVM project's.
      */
     private fun readScalaVersions(): Map<String, ScalaVersions> =
         reportedKeys(".scala-version.txt")
             .mapNotNull { key ->
                 val lines = readReportedLines("$key.scala-version.txt")
-                if (lines.size >= 2) key to ScalaVersions(lines[0], lines[1]) else null
+                if (lines.size >= 2)
+                    key to ScalaVersions(lines[0], lines[1], lines.getOrElse(2) { JVM_PLATFORM })
+                else null
             }
             .toMap()
 
@@ -373,20 +375,34 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
         else "sbt"
     }
 
-    /** A project's Scala version, and the build's default it was reported next to. */
-    data class ScalaVersions(val project: String, val build: String)
+    /**
+     * A project's Scala version, the build's default it was reported next to, and the platform it
+     * is built for: `jvm`, or what sbt calls the other one (`sjs1`, `native0.5`).
+     */
+    data class ScalaVersions(
+        val project: String,
+        val build: String,
+        val platform: String = JVM_PLATFORM,
+    )
 
     companion object {
+        const val JVM_PLATFORM: String = "jvm"
+
         /**
          * Project keys, most preferred first, for deciding which project describes a source several
          * projects compile.
          *
-         * Projects on the build's default Scala version come first. The default is `ThisBuild /
-         * scalaVersion` when any project compiles with it; a build that sets the version per
-         * project only -- `ThisBuild` then keeps sbt's own default, which nothing may use -- falls
-         * back to the version most projects use. The remaining projects follow newest Scala version
-         * first, so a cross-built source none of whose projects is on the default is described by
-         * its newest build. Ties go to the key, so the ranking never depends on listing order.
+         * JVM projects come before Scala.js and Scala Native ones: a cross-project shares most of
+         * its sources between platforms, and the JVM build is the one other repositories' indexes
+         * name. The platform's project then describes only the sources that are its own.
+         *
+         * Within a platform, projects on the build's default Scala version come first. The default
+         * is `ThisBuild / scalaVersion` when any project compiles with it; a build that sets the
+         * version per project only -- `ThisBuild` then keeps sbt's own default, which nothing may
+         * use -- falls back to the version most projects use. The remaining projects follow newest
+         * Scala version first, so a cross-built source none of whose projects is on the default is
+         * described by its newest build. Ties go to the key, so the ranking never depends on
+         * listing order.
          */
         fun rankProjects(versions: Map<String, ScalaVersions>): List<String> {
             if (versions.isEmpty()) return emptyList()
@@ -413,8 +429,9 @@ class SbtBuildTool(index: IndexCommand) : BuildTool("sbt", index) {
             return versions.entries
                 .sortedWith(
                     compareByDescending<Map.Entry<String, ScalaVersions>> {
-                            it.value.project == default
+                            it.value.platform == JVM_PLATFORM
                         }
+                        .thenByDescending { it.value.project == default }
                         .thenComparator { a, b ->
                             compareVersions(b.value.project, a.value.project)
                         }

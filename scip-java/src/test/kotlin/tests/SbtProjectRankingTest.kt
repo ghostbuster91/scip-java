@@ -48,6 +48,23 @@ class SbtProjectRankingTest {
     }
 
     @Test
+    fun aJvmProjectComesBeforeTheOtherPlatformsOfItsModule() {
+        // A cross-project's JVM and Scala.js projects share most of their sources. The JVM one
+        // describes those, even where it is not on the build's default Scala version.
+        val ranking =
+            SbtBuildTool.rankProjects(
+                mapOf(
+                    "coreJS" to ScalaVersions("3.9.0", "3.9.0", "sjs1"),
+                    "coreJVM2_13" to ScalaVersions("2.13.16", "3.9.0"),
+                    "coreNative" to ScalaVersions("3.9.0", "3.9.0", "native0.5"),
+                    "coreJVM" to ScalaVersions("3.9.0", "3.9.0", "jvm"),
+                )
+            )
+
+        assertEquals(listOf("coreJVM", "coreJVM2_13", "coreJS", "coreNative"), ranking)
+    }
+
+    @Test
     fun versionsCompareNumericallyNotAsText() {
         assert(SbtBuildTool.compareVersions("2.13.16", "2.9.3") > 0)
         assert(SbtBuildTool.compareVersions("3.9.0", "3.10.0") < 0)

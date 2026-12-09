@@ -27,12 +27,20 @@
 //      files -- so this reports locations only, as in (3). The classpath goes
 //      with it because TASTy cannot be read without one.
 //   5. Writes the class directories of every project to `*.class-dirs.txt`, and
-//      its Scala version next to the build's default to `*.scala-version.txt`.
-//      The first tells scip-java which project compiled a Java source -- the one
-//      whose class directory holds its classes -- so that source is attributed
-//      against that project's classpath. The second decides which project
-//      describes a source that several cross-built projects compile: the one on
-//      the build's default Scala version.
+//      its Scala version, the build's default and its platform to
+//      `*.scala-version.txt`. The first tells scip-java which project compiled a
+//      Java source -- the one whose class directory holds its classes -- so that
+//      source is attributed against that project's classpath. The second decides
+//      which project describes a source that several cross-built projects
+//      compile: a JVM one before a Scala.js or Scala Native one, and among those
+//      the one on the build's default Scala version.
+//   6. Writes the other names every project's package is published under to a
+//      `*.aliases.txt` file: its artifact at the other Scala versions it is
+//      cross-built for, and the artifacts of the projects that build the same
+//      module for another platform or Scala version. A source they share is
+//      described by one of them, and a consumer of another names a package
+//      nothing defines. scip-java itself does not read the file: it is for
+//      whatever uploads the index, to join the names.
 //
 // Both paths arrive as the `scip.javaHome` and `scip.targetroot` system
 // properties. Each is optional: without them the plugin is a no-op, which keeps
@@ -80,9 +88,9 @@ object ScipSbtPlugin extends AutoPlugin {
         scipWriteSemanticdbRoots := writeSemanticdbRoots.value,
         scipWriteTastyRoots := writeTastyRoots.value,
         // `scipCompileAll` names every project it wants, so aggregation can only
-        // pull back in the projects it deliberately left out: the Scala.js and
-        // Scala Native rows, and the rows built at another Scala version. Asking
-        // an aggregating project for `compile` would otherwise reach all of them.
+        // pull back in the projects it deliberately left out: the rows built at
+        // another Scala version. Asking an aggregating project for `compile` would
+        // otherwise reach all of them.
         clean / aggregate := false,
         compile / aggregate := false,
         scipWriteDependencies / aggregate := false,
@@ -91,16 +99,50 @@ object ScipSbtPlugin extends AutoPlugin {
       )
 
   /**
-   * sbt-crossproject defines one project per platform. Only the JVM one ever runs javac, and a
-   * cross-project shares its sources between platforms, so indexing the others would emit a
-   * duplicate shard for every shared Java source. Matched by label, which is the fully qualified
-   * name of the plugin object, so that this plugin keeps compiling without Scala.js or Scala Native
-   * on its classpath.
+   * The plugins that make a project a Scala.js or a Scala Native one, by label, which is the fully
+   * qualified name of the plugin object, so that this plugin keeps compiling without either on its
+   * classpath.
+   *
+   * Such a project is indexed like any other. It may be a module of its own (a browser front end),
+   * and its references to the libraries it uses are then found nowhere else. Or it is the other
+   * platform of a cross-project, which shares most of its sources with the JVM one: a shard is
+   * named by its source's path, so one project describes a shared source, and `scip-java` makes
+   * that the JVM one (`*.scala-version.txt`). What the platform project adds is its own sources.
    */
-  private val nonJvmPlatformPlugins = Set(
-    "org.scalajs.sbtplugin.ScalaJSPlugin",
-    "scala.scalanative.sbtplugin.ScalaNativePlugin",
+  private val nonJvmPlatformPlugins = Map(
+    "org.scalajs.sbtplugin.ScalaJSPlugin" -> "sjs1",
+    "scala.scalanative.sbtplugin.ScalaNativePlugin" -> "native",
   )
+
+  /**
+   * The platform a project is built for, `jvm` unless something says otherwise. sbt 2 states it on
+   * the module or as the project's `platform`; a plugin written for sbt 1 keeps it inside the
+   * cross version, and is then recognised by its name.
+   */
+  private def platformOf(
+      module: ModuleID,
+      setting: Option[String],
+      autoPlugins: Seq[AutoPlugin],
+  ): String =
+    module.platformOpt
+      .orElse(setting)
+      .filter(name => name.nonEmpty && name != "jvm")
+      .orElse(autoPlugins.map(_.label).collectFirst(nonJvmPlatformPlugins))
+      .getOrElse("jvm")
+
+  /**
+   * The artifact a project publishes `module` as at one Scala version. sbt 2 keeps a platform
+   * (`sjs1`, `native0.5`) beside the cross version, on the module or as the project's `platform`,
+   * and names the artifact with the platform's suffix before the Scala one. A plugin written for
+   * sbt 1 puts it inside the cross version instead, which `CrossVersion` then applies by itself.
+   */
+  private def publishedModule(module: ModuleID, platformSetting: Option[String], full: String): ModuleID = {
+    val onPlatform = module.platformOpt
+      .orElse(platformSetting)
+      .filter(name => name.nonEmpty && name != "jvm")
+      .fold(module)(name => module.withName(module.name + "_" + name))
+    CrossVersion(full, CrossVersion.binaryScalaVersion(full))(onPlatform)
+  }
 
   /**
    * Compiles every project of every build in the session, including the ones the root project does
@@ -128,7 +170,6 @@ object ScipSbtPlugin extends AutoPlugin {
 
       def isIndexable(project: ResolvedProject, ref: ProjectRef): Boolean =
         project.autoPlugins.contains(plugins.JvmPlugin) &&
-          !project.autoPlugins.exists(plugin => nonJvmPlatformPlugins.contains(plugin.label)) &&
           requestedScalaVersion.forall(crossVersions(ref).contains)
 
       val projects = structure.allProjectPairs.collect {
@@ -170,10 +211,10 @@ object ScipSbtPlugin extends AutoPlugin {
       lines += List(org, name, revision, entry).mkString("\t")
 
     // The project's own coordinates first, so that the symbols it defines can
-    // be resolved from other repositories. `CrossVersion` applies the suffix of
-    // the published artifact, e.g. `example` -> `example_3`.
+    // be resolved from other repositories, under the name of the published
+    // artifact: `example` -> `example_3`, or `example_sjs1_3` for Scala.js.
     val projectModule =
-      CrossVersion(scalaVersion.value, scalaBinaryVersion.value)(projectID.value)
+      publishedModule(projectID.value, platform.?.value, scalaVersion.value)
     add(
       projectModule.organization,
       projectModule.name,
@@ -196,6 +237,7 @@ object ScipSbtPlugin extends AutoPlugin {
 
     write(projectId, base, ".dependencies.txt", lines.toSeq)
     write(projectId, base, ".dependency-scopes.txt", dependencyScopes.value)
+    write(projectId, base, ".aliases.txt", packageAliases.value)
     write(
       projectId,
       base,
@@ -203,8 +245,19 @@ object ScipSbtPlugin extends AutoPlugin {
       Seq((Compile / classDirectory).value.toString, (Test / classDirectory).value.toString).distinct,
     )
     // The project's version, then the build's: `ThisBuild / scalaVersion` is what a project
-    // that does not choose its own compiles with, which is what "default" means here.
-    write(projectId, base, ".scala-version.txt", Seq(scalaVersion.value, (ThisBuild / scalaVersion).value))
+    // that does not choose its own compiles with, which is what "default" means here. Then
+    // its platform, since a source a JVM project shares with another platform's is the JVM
+    // one's to describe.
+    write(
+      projectId,
+      base,
+      ".scala-version.txt",
+      Seq(
+        scalaVersion.value,
+        (ThisBuild / scalaVersion).value,
+        platformOf(projectID.value, platform.?.value, thisProject.value.autoPlugins),
+      ),
+    )
   }
 
   /**
@@ -239,6 +292,61 @@ object ScipSbtPlugin extends AutoPlugin {
       val (org, name, revision) = module
       List(org, name, revision, scope(module)).mkString("\t")
     }
+  }
+
+  /**
+   * The other names this project's package is published under, one pair to a line: `maven/<group>/<
+   * artifact> ⇥ maven/<group>/<artifact>`, as a SCIP symbol's package field spells them.
+   *
+   * A cross-built library is one package under several artifact names (`foo_3`, `foo_2.13`,
+   * `foo_sjs1_3`), and an index is built for one of them. A consumer of another build then names
+   * a package that nothing defines, and its references are not counted with the others'. Whatever
+   * uploads the index reads this file to say that the names are one package.
+   *
+   * Read from settings, without compiling anything:
+   *
+   *   - this project's artifact at every version in `crossScalaVersions`;
+   *   - the artifacts of every other project of the build with this project's organization and
+   *     module name: its Scala.js or Scala Native platform, and a row built at another Scala
+   *     version. The sources they share are described by one of them only.
+   *
+   * A pair is written smaller name first, so that two projects that are each other's build write
+   * the same line. A project published under one name writes none.
+   */
+  private def packageAliases: Def.Initialize[Task[Seq[String]]] = Def.task {
+    val structure = buildStructure.value
+    val self = thisProjectRef.value
+    val own = projectID.value
+
+    def packageName(module: ModuleID): String = "maven/" + module.organization + "/" + module.name
+
+    def publishedAt(ref: ProjectRef, module: ModuleID, full: String): String =
+      packageName(publishedModule(module, (ref / platform).get(structure.data), full))
+
+    // Mirrors `scipCompileAll`: an empty `crossScalaVersions` means one version only.
+    def published(ref: ProjectRef): Seq[String] =
+      (ref / projectID).get(structure.data).toSeq.flatMap { module =>
+        val versions =
+          (ref / crossScalaVersions).get(structure.data).getOrElse(Nil) match {
+            case Nil      => (ref / scalaVersion).get(structure.data).toSeq
+            case declared => declared
+          }
+        versions.map(publishedAt(ref, module, _))
+      }
+
+    def sameModule(ref: ProjectRef): Boolean =
+      (ref / projectID)
+        .get(structure.data)
+        .exists(other => other.organization == own.organization && other.name == own.name)
+
+    val current = publishedAt(self, own, scalaVersion.value)
+    val builds = structure.allProjectRefs.filter(ref => ref == self || sameModule(ref))
+    builds
+      .flatMap(published)
+      .distinct
+      .filter(_ != current)
+      .map(other => List(current, other).sorted.mkString("\t"))
+      .sorted
   }
 
   /**

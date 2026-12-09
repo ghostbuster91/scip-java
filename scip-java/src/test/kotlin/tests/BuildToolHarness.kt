@@ -124,6 +124,11 @@ abstract class BuildToolHarness {
          */
         expectedOutputContains: List<String> = emptyList(),
         runs: Int = 1,
+        /**
+         * The lines of every `*.aliases.txt` in the targetroot, sorted and distinct, with the tab
+         * between a pair's two names shown as a space. `null` leaves them unchecked.
+         */
+        expectedAliases: String? = null,
     ): DynamicTest =
         dynamicTest(name) {
             // Some build tools cap the JDK they support; skip rather than fail
@@ -195,6 +200,22 @@ abstract class BuildToolHarness {
                             .distinct()
                             .joinToString("\n")
                     assertNoDiff(obtained, expectedPackages)
+                }
+
+                if (expectedAliases != null) {
+                    val obtained =
+                        Files.list(targetroot).use { files ->
+                            files
+                                .filter { it.fileName.toString().endsWith(".aliases.txt") }
+                                .toList()
+                                .flatMap { Files.readAllLines(it) }
+                                .filter { it.isNotBlank() }
+                                .map { it.replace('\t', ' ') }
+                                .sorted()
+                                .distinct()
+                                .joinToString("\n")
+                        }
+                    assertNoDiff(obtained, expectedAliases)
                 }
             } finally {
                 base.toFile().deleteRecursively()
