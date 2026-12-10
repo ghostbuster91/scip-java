@@ -93,7 +93,7 @@ class ArtifactIndexer(
             projects = emptyList(),
             app = app,
             parallel = true,
-            emitInverseRelationships = true,
+            emitInverseRelationships = false,
             allowEmptyIndex = false,
             allowExportingGlobalSymbolsFromDirectoryEntries = true,
         )

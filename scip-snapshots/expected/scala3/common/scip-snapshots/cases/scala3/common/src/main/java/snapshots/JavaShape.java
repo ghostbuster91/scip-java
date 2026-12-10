@@ -17,7 +17,6 @@
 //              display_name area
 //              signature_documentation
 //              > public abstract double area()
-//              relationship scip-java maven . . snapshots/Square#area(). implementation reference
 //               ⌃ enclosing_range_end scip-java maven . . snapshots/JavaShape#area().
   }
 //⌃ enclosing_range_end scip-java maven . . snapshots/JavaShape#

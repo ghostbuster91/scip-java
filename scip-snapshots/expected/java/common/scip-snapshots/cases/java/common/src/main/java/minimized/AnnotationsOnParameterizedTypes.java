@@ -71,7 +71,6 @@
 //                                display_name adapter
 //                                signature_documentation
 //                                > public abstract <C, W> Function<W, C> adapter(Class<C> contract, Class<W> wrappedClass)
-//                                relationship scip-java maven . . minimized/AnnotationsOnParameterizedTypesImpl#adapter(). implementation reference
 //                                ^^^^^ reference scip-java maven jdk 17 java/lang/Class#
 //                                      ^ reference scip-java maven . . minimized/AnnotationsOnParameterizedTypes#adapter().[C]
 //                                         ^^^^^^^^ definition local 0

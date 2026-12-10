@@ -70,7 +70,6 @@
 //            display_name mI
 //            signature_documentation
 //            > public abstract void mI()
-//            relationship scip-java maven . . minimized/TypeVariables#CT#mI(). implementation reference
 //             ⌃ enclosing_range_end scip-java maven . . minimized/TypeVariables#I#mI().
     }
 //  ⌃ enclosing_range_end scip-java maven . . minimized/TypeVariables#I#

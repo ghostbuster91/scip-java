@@ -15,11 +15,6 @@
 //           display_name name
 //           signature_documentation
 //           > scala.Predef.String
-//           relationship scip-java maven . . snapshots/Animal#name(). implementation reference
-//           relationship scip-java maven . . snapshots/Dog#name(). implementation reference
-//           relationship scip-java maven . . snapshots/Registry.name(). implementation reference
-//           relationship scip-java maven . . snapshots/Shape#name(). implementation reference
-//           relationship scip-java maven . . snapshots/Tag#name. implementation reference
 //            ^^^^^^ reference scip-java maven . . scala/Predef.String#
   
   class Animal extends Named:
@@ -41,7 +36,6 @@
 //           display_name name
 //           signature_documentation
 //           > scala.Predef.String
-//           relationship scip-java maven . . snapshots/Dog#name(). implementation reference
 //           relationship scip-java maven . . snapshots/Named#name(). implementation reference
 //            ^^^^^^ reference scip-java maven . . scala/Predef.String#
   

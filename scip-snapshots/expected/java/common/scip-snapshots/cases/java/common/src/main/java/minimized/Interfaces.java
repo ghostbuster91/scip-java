@@ -24,7 +24,6 @@
 //                                 display_name abstractInterfaceMethod
 //                                 signature_documentation
 //                                 > public abstract String abstractInterfaceMethod()
-//                                 relationship scip-java maven . . minimized/SubClasses#abstractInterfaceMethod(). implementation reference
 //                                  ⌃ enclosing_range_end scip-java maven . . minimized/Interfaces#abstractInterfaceMethod().
   
 //  ⌄ enclosing_range_start scip-java maven . . minimized/Interfaces#defaultInterfaceMethod().

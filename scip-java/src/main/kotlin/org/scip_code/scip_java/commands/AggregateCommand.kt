@@ -41,10 +41,12 @@ class AggregateCommand : CliktCommand(name = "aggregate") {
                 "--emit-inverse-relationships",
                 "--no-emit-inverse-relationships",
                 help =
-                    "Whether to emit parent->child relationships for 'Find references' and 'Find implementations'. " +
-                        "This flag exists as a workaround for https://github.com/sourcegraph/sourcegraph/issues/50927",
+                    "Whether to also emit every override backwards, from the overridden method to each method " +
+                        "overriding it. Off by default: the inverse has the flags of a real override, so a reader " +
+                        "cannot tell which of the two a method overrides. It exists as a workaround for " +
+                        "https://github.com/sourcegraph/sourcegraph/issues/50927",
             )
-            .flag("--no-emit-inverse-relationships", default = true)
+            .flag("--no-emit-inverse-relationships", default = false)
 
     private val targetrootOption: List<Path> by
         option("--targetroot", help = "Directories that contain SCIP shards.").path().multiple()

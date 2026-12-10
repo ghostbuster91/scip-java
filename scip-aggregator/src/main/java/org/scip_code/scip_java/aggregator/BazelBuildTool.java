@@ -61,7 +61,7 @@ public class BazelBuildTool {
             ToolInfo.newBuilder().setName("scip-java").setVersion("HEAD").build(),
             options.parallel,
             mavenPackages,
-            /* emitInverseRelationships */ true,
+            /* emitInverseRelationships */ false,
             /* allowEmptyIndex */ true,
             /* indexDirectoryEntries */ false // because Bazel only compiles to jar files.
             );

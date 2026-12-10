@@ -32,7 +32,6 @@
 //                                                display_name abstractImplementation
 //                                                signature_documentation
 //                                                > public abstract String abstractImplementation()
-//                                                relationship scip-java maven . . minimized/SubClasses#abstractImplementation(). implementation reference
 //                                                 ⌃ enclosing_range_end scip-java maven . . minimized/AbstractClasses#abstractImplementation().
   }
 //⌃ enclosing_range_end scip-java maven . . minimized/AbstractClasses#

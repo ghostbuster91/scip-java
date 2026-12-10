@@ -25,30 +25,21 @@ import org.scip_code.scip_java.ScipJava;
 public class MinimizedSnapshotScipGenerator {
   private static final List<SnapshotCaseSpec> SNAPSHOT_CASES =
       Arrays.asList(
-          new SnapshotCaseSpec("java-common", "scip-snapshots/expected/java/common", false, "17"),
-          new SnapshotCaseSpec("java-25", "scip-snapshots/expected/java-25", false, "25"),
-          new SnapshotCaseSpec(
-              "kotlin-common", "scip-snapshots/expected/kotlin/common", true, "17"),
-          new SnapshotCaseSpec(
-              "scala3-common", "scip-snapshots/expected/scala3/common", false, "17"));
+          new SnapshotCaseSpec("java-common", "scip-snapshots/expected/java/common", "17"),
+          new SnapshotCaseSpec("java-25", "scip-snapshots/expected/java-25", "25"),
+          new SnapshotCaseSpec("kotlin-common", "scip-snapshots/expected/kotlin/common", "17"),
+          new SnapshotCaseSpec("scala3-common", "scip-snapshots/expected/scala3/common", "17"));
 
   public static final class SnapshotCase {
     public final String id;
     public final Path expectDirectory;
     public final Path targetroot;
-    public final boolean aggregateNoEmitInverseRelationships;
     public final String jdkVersion;
 
-    private SnapshotCase(
-        String id,
-        Path expectDirectory,
-        Path targetroot,
-        boolean aggregateNoEmitInverseRelationships,
-        String jdkVersion) {
+    private SnapshotCase(String id, Path expectDirectory, Path targetroot, String jdkVersion) {
       this.id = id;
       this.expectDirectory = expectDirectory;
       this.targetroot = targetroot;
-      this.aggregateNoEmitInverseRelationships = aggregateNoEmitInverseRelationships;
       this.jdkVersion = jdkVersion;
     }
 
@@ -60,17 +51,11 @@ public class MinimizedSnapshotScipGenerator {
   private static final class SnapshotCaseSpec {
     private final String id;
     private final String expectDirectory;
-    private final boolean aggregateNoEmitInverseRelationships;
     private final String jdkVersion;
 
-    private SnapshotCaseSpec(
-        String id,
-        String expectDirectory,
-        boolean aggregateNoEmitInverseRelationships,
-        String jdkVersion) {
+    private SnapshotCaseSpec(String id, String expectDirectory, String jdkVersion) {
       this.id = id;
       this.expectDirectory = expectDirectory;
-      this.aggregateNoEmitInverseRelationships = aggregateNoEmitInverseRelationships;
       this.jdkVersion = jdkVersion;
     }
 
@@ -79,7 +64,6 @@ public class MinimizedSnapshotScipGenerator {
           id,
           sourceroot.resolve(expectDirectory),
           requiredPathProperty(targetrootProperty(id)),
-          aggregateNoEmitInverseRelationships,
           jdkVersion);
     }
   }
@@ -95,11 +79,7 @@ public class MinimizedSnapshotScipGenerator {
     String previousJdkVersion = System.getProperty("scip.jdk.version");
     System.setProperty("scip.jdk.version", snapshotCase.jdkVersion);
     try {
-      onTargetroot(
-          snapshotCase.context(),
-          handler,
-          snapshotCase.targetroot,
-          snapshotCase.aggregateNoEmitInverseRelationships);
+      onTargetroot(snapshotCase.context(), handler, snapshotCase.targetroot);
     } finally {
       if (previousJdkVersion == null) {
         System.clearProperty("scip.jdk.version");
@@ -109,11 +89,7 @@ public class MinimizedSnapshotScipGenerator {
     }
   }
 
-  public void onTargetroot(
-      SnapshotContext context,
-      SnapshotHandler handler,
-      Path targetroot,
-      boolean aggregateNoEmitInverseRelationships) {
+  public void onTargetroot(SnapshotContext context, SnapshotHandler handler, Path targetroot) {
     Path sourceroot = requiredPathProperty("snapshot.sourceroot");
     Path scipTempDir = createTempDirectory();
     Path snapshotOutput = createTempDirectory();
@@ -123,9 +99,6 @@ public class MinimizedSnapshotScipGenerator {
           new ArrayList<>(
               Arrays.asList(
                   "aggregate", "--cwd", sourceroot.toString(), "--output", scipOutput.toString()));
-      if (aggregateNoEmitInverseRelationships) {
-        aggregateArgs.add("--no-emit-inverse-relationships");
-      }
       aggregateArgs.add("--targetroot");
       aggregateArgs.add(targetroot.toString());
       run(aggregateArgs);

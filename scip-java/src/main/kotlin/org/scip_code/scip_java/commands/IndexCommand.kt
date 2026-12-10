@@ -166,7 +166,7 @@ class IndexCommand : CliktCommand(name = "index") {
                 "--aggregate-no-emit-inverse-relationships",
                 hidden = true,
             )
-            .flag("--aggregate-no-emit-inverse-relationships", default = true)
+            .flag("--aggregate-no-emit-inverse-relationships", default = false)
 
     val aggregateAllowEmptyIndex: Boolean by
         option("--aggregate-allow-empty-index", hidden = true).flag()

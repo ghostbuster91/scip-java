@@ -138,7 +138,6 @@
 //            display_name apply
 //            signature_documentation
 //            > public abstract B apply(A a)
-//            relationship scip-java maven . . minimized/InnerClasses#InnerClass#apply(). implementation reference
 //            ^ reference scip-java maven . . minimized/InnerClasses#InnerInterface#[A]
 //              ^ definition local 1
 //                kind Parameter

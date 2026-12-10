@@ -28,7 +28,6 @@
 //                    display_name stuff
 //                    signature_documentation
 //                    > public void stuff()
-//                    relationship scip-java maven . . minimized/Overrides#Child#stuff(). implementation reference
 //                       ⌃ enclosing_range_end scip-java maven . . minimized/Overrides#stuff().
   
 //  ⌄ enclosing_range_start scip-java maven . . minimized/Overrides#toString().
@@ -42,7 +41,6 @@
 //                         signature_documentation
 //                         > @Override
 //                         > public String toString()
-//                         relationship scip-java maven . . minimized/Overrides#Child#toString(). implementation reference
 //                         relationship scip-java maven jdk 17 java/lang/Object#toString(). implementation reference
       return "";
     }

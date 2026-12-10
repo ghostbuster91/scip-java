@@ -281,6 +281,49 @@ class IndexArtifactTest {
         assertAttributed(exit, output, expectedDepVersion = "1.2")
     }
 
+    /**
+     * An override is one edge, from the overriding method to the one it overrides. The same edge
+     * backwards has the flags of a real override, so an index that had both would not say which of
+     * two methods overrides the other.
+     */
+    @Test
+    fun writesAnOverrideOneWay() {
+        val app =
+            mapOf(
+                "com/example/app/Repo.java" to
+                    "package com.example.app;\npublic interface Repo { String find(String id); }\n",
+                "com/example/app/InMemoryRepo.java" to
+                    "package com.example.app;\npublic class InMemoryRepo implements Repo {\n" +
+                        "  @Override public String find(String id) { return null; }\n}\n",
+            )
+        val binary = jar("app.jar", compile("app", *app.toList().toTypedArray()))
+        val sources = jar("app-sources.jar", app.mapValues { it.value.toByteArray() })
+
+        val (exit, output) =
+            run(
+                "--coordinates",
+                "com.example:app:1.0",
+                "--binary-jar",
+                binary.toString(),
+                "--sources-jar",
+                sources.toString(),
+                "--dependencies",
+                noDependencies(),
+            )
+
+        assertEquals(0, exit, output)
+        val index = Index.parseFrom(Files.readAllBytes(work.resolve("index.scip")))
+        val prefix = "scip-java maven maven/com.example/app 1.0 com/example/app/"
+        fun relationships(descriptors: String): List<String> =
+            index.documentsList
+                .flatMap { it.symbolsList }
+                .single { it.symbol == prefix + descriptors }
+                .relationshipsList
+                .map { it.symbol.removePrefix(prefix) }
+        assertEquals(listOf("Repo#find()."), relationships("InMemoryRepo#find()."))
+        assertEquals(emptyList(), relationships("Repo#find()."))
+    }
+
     private class Fixture(val dep: Path, val binary: Path, val sources: Path)
 
     /** `com.example:app`, whose one class calls into `com.example:dep`. */
